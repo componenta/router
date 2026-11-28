@@ -354,3 +354,7 @@ Cache format 22 also recognizes literal opening braces at the top level of colon
 
 
 Cache format 23 recognizes backtick-delimited PCRE string callouts, including doubled backticks within a callout. Callout payload characters do not affect parameter boundaries. Rebuild prepared maps from source.
+
+## HTTP methods
+
+Use `Componenta\Http\HttpMethod` from `componenta/http` 2.x. Method tokens remain case-sensitive. The former `Componenta\Http\Router\HttpMethod` name is an alias for migration only; there is no separate implementation.

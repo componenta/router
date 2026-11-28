@@ -12,7 +12,7 @@ use Componenta\Http\Router\Contract\GeneratorInterface;
 use Componenta\Http\Router\Contract\MatcherInterface;
 use Componenta\Http\Router\Contract\RouteCollectorInterface;
 use Componenta\Http\Router\Exception\UnsupportedRouteCacheException;
-use Componenta\Http\Router\HttpMethod;
+use Componenta\Http\HttpMethod;
 use Componenta\Http\Router\Internal\RouteRegex;
 use Componenta\Http\Router\Internal\PreparedMap;
 use Componenta\Http\Router\Internal\SourceRouteIndex;

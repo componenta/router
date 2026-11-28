@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router;
 
+use Componenta\Http\HttpMethod;
 use Componenta\Http\Router\Cache\RouteCacheGenerator;
 use Componenta\Http\Router\Contract\CompilerInterface;
 use Componenta\Http\Router\Contract\GeneratorInterface;

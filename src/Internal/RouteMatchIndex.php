@@ -6,7 +6,7 @@ namespace Componenta\Http\Router\Internal;
 
 use Componenta\Http\Router\Exception\MethodNotAllowedException;
 use Componenta\Http\Router\Exception\RouteNotFoundException;
-use Componenta\Http\Router\HttpMethod;
+use Componenta\Http\HttpMethod;
 
 /** @internal Shared lookup algorithm for source and prepared definitions. */
 final readonly class RouteMatchIndex

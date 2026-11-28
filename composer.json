@@ -4,6 +4,7 @@
     "type": "library",
     "license": "MIT",
     "require": {
+        "componenta/http": "^2.0",
         "php": "^8.5.13",
         "componenta/arrayable": "^1.0",
         "componenta/config": "^4.0",
@@ -20,7 +21,10 @@
     "autoload": {
         "psr-4": {
             "Componenta\\Http\\Router\\": "src/"
-        }
+        },
+        "files": [
+            "src/HttpMethod.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {

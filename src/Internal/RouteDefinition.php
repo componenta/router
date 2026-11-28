@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Internal;
 
-use Componenta\Http\Router\HttpMethod;
+use Componenta\Http\HttpMethod;
 use Componenta\Http\Router\Exception\RoutePatternException;
 use InvalidArgumentException;
 

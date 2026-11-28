@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router;
 
+use Componenta\Http\HttpMethod;
 use Componenta\Http\Middleware\MiddlewareGroup;
 use Componenta\Http\Router\Internal\RouteDefinition;
 
