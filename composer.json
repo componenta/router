@@ -21,10 +21,7 @@
     "autoload": {
         "psr-4": {
             "Componenta\\Http\\Router\\": "src/"
-        },
-        "files": [
-            "src/HttpMethod.php"
-        ]
+        }
     },
     "autoload-dev": {
         "psr-4": {

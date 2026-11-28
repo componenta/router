@@ -357,4 +357,4 @@ Cache format 23 recognizes backtick-delimited PCRE string callouts, including do
 
 ## HTTP methods
 
-Use `Componenta\Http\HttpMethod` from `componenta/http` 2.x. Method tokens remain case-sensitive. The former `Componenta\Http\Router\HttpMethod` name is an alias for migration only; there is no separate implementation.
+Use `Componenta\Http\HttpMethod` from `componenta/http` 2.x. Method tokens remain case-sensitive. The router validates methods through the shared HTTP package, without a router-local value object.

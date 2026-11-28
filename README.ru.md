@@ -727,4 +727,4 @@ public function __construct(
 
 ## HTTP-методы
 
-Используйте `Componenta\Http\HttpMethod` из `componenta/http` 2.x. Регистр HTTP-методов сохраняется. Прежнее имя `Componenta\Http\Router\HttpMethod` является псевдонимом для перехода; самостоятельной реализации нет.
+Используйте `Componenta\Http\HttpMethod` из `componenta/http` 2.x. Регистр HTTP-методов сохраняется. Роутер проверяет методы через общий HTTP-пакет и не содержит собственного объекта HTTP-метода.

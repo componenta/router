@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Componenta\Http\Router\Cache\RouteCacheGenerator;
 use Componenta\Http\Router\CompiledRoutes;
 use Componenta\Http\Router\Exception\RouterException;
-use Componenta\Http\Router\HttpMethod;
+use Componenta\Http\HttpMethod;
 use Componenta\Http\Router\Internal\PreparedMap;
 use Componenta\Http\Router\RouteRecord;
 use Componenta\Http\Router\Routes;
@@ -46,7 +46,8 @@ it('preserves route matching observations after PCRE resource limits change', fu
         }
         foreach ([1, 2, 3, 5, 10, 20, 50, 100, 1000000] as $limit) {
             ini_set('pcre.backtrack_limit', (string) $limit);
-            expect(HttpMethod::normalize('GET'))->toBe('GET');
+            expect(HttpMethod::isValid('GET'))->toBeTrue();
+            HttpMethod::assertValid('GET');
             foreach (['GET', 'POST', 'DELETE'] as $method) {
                 foreach ($uris as $uri) {
                     expect($observe($prepared, $uri, $method))->toBe($observe($source, $uri, $method));

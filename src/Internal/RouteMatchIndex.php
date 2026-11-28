@@ -33,7 +33,7 @@ final readonly class RouteMatchIndex
 
     public function find(string $uri, string $method, ?array &$matches): string
     {
-        $method = HttpMethod::normalize($method);
+        HttpMethod::assertValid($method);
         $uri = str_starts_with($uri, '/') ? $uri : '/' . $uri;
         $matches = [];
         if (isset($this->static[$method][$uri])) {

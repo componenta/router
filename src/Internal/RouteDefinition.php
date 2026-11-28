@@ -31,7 +31,7 @@ final class RouteDefinition
         $normalized = [];
         foreach ($methods as $method) {
             if (!is_string($method)) { throw new InvalidArgumentException('HTTP method must be a string'); }
-            $method = HttpMethod::normalize($method);
+            HttpMethod::assertValid($method);
             if (!in_array($method, $normalized, true)) { $normalized[] = $method; }
         }
         return $normalized;

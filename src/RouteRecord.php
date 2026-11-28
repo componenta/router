@@ -61,7 +61,8 @@ final readonly class RouteRecord
      */
     public function allow(string $method): bool
     {
-        return in_array(HttpMethod::normalize($method), $this->methods, true);
+        HttpMethod::assertValid($method);
+        return in_array($method, $this->methods, true);
     }
 
     /**
