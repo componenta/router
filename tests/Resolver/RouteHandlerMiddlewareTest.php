@@ -125,3 +125,72 @@ it('preserves reversed callable keys and receiver identity through shared snapsh
 
     expect($middleware->process(new ServerRequest('GET', '/'), routeHandlerMiddlewareTerminal())->getStatusCode())->toBe(201);
 });
+
+
+final class RouteHandlerAutoloadOriginal
+{
+    public static function show(): ResponseInterface { return new Response(201); }
+    public static function other(): ResponseInterface { return new Response(410); }
+}
+
+final class RouteHandlerAutoloadReplacement
+{
+    public static function show(): ResponseInterface { return new Response(202); }
+    public static function other(): ResponseInterface { return new Response(403); }
+}
+
+it('captures the route before native array validation can run application autoloaders', function (bool $reversed): void {
+    $alias = 'RouteHandlerPending_' . bin2hex(random_bytes(6));
+    $owner = $alias;
+    $method = 'show';
+    $loads = 0;
+    $route = $reversed ? [1 => &$method, 0 => &$owner] : [&$owner, &$method];
+    $loader = static function (string $class) use ($alias, &$owner, &$method, &$loads): void {
+        if ($class === $alias) {
+            ++$loads;
+            class_alias(RouteHandlerAutoloadOriginal::class, $alias);
+            $owner = RouteHandlerAutoloadReplacement::class;
+            $method = 'other';
+        }
+    };
+    spl_autoload_register($loader);
+    try {
+        $middleware = new RouteHandlerMiddleware($route, new RouteHandlerMiddlewareCountingExecutor());
+        expect($loads)->toBe(1)
+            ->and($owner)->toBe(RouteHandlerAutoloadReplacement::class)
+            ->and($method)->toBe('other')
+            ->and($middleware->process(new ServerRequest('GET', '/'), routeHandlerMiddlewareTerminal())->getStatusCode())->toBe(201);
+    } finally {
+        spl_autoload_unregister($loader);
+    }
+})->with([false, true]);
+
+it('rejects malformed and inaccessible array handlers without invoking the executor', function (): void {
+    $executor = new RouteHandlerMiddlewareCountingExecutor();
+    $owner = new class {
+        private function hidden(): ResponseInterface { return new Response(201); }
+    };
+    foreach ([[], [$owner, 'hidden'], [RouteHandlerAutoloadOriginal::class, 'missing'], [0 => RouteHandlerAutoloadOriginal::class, 2 => 'show']] as $route) {
+        expect(fn () => new RouteHandlerMiddleware($route, $executor))->toThrow(TypeError::class);
+    }
+    expect($executor->calls)->toBe(0);
+});
+
+it('does not normalize an application autoload exception into an invalid route', function (): void {
+    $alias = 'RouteHandlerFailure_' . bin2hex(random_bytes(6));
+    $error = new RuntimeException('autoload failed');
+    $loader = static function (string $class) use ($alias, $error): void {
+        if ($class === $alias) { throw $error; }
+    };
+    spl_autoload_register($loader);
+    try {
+        try {
+            new RouteHandlerMiddleware([$alias, 'show'], new RouteHandlerMiddlewareCountingExecutor());
+            throw new LogicException('Expected autoload failure.');
+        } catch (RuntimeException $caught) {
+            expect($caught)->toBe($error);
+        }
+    } finally {
+        spl_autoload_unregister($loader);
+    }
+});

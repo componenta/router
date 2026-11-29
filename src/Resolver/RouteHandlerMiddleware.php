@@ -25,15 +25,17 @@ final readonly class RouteHandlerMiddleware implements MiddlewareInterface
     /** @var callable */
     private mixed $handler;
 
+    /** @param callable $handler */
     public function __construct(
-        callable $handler,
+        callable|array $handler,
         private CallableExecutorInterface $executor,
         private ?Responder $responder = null,
     ) {
-        // A callable array may contain references to the receiver or method.
-        // Preserve the validated callable while retaining object identity.
+        // Accept arrays separately so PHP cannot autoload and rebind their
+        // reference cells before the selected route is captured.
         $this->handler = is_array($handler)
-            ? CallableInspector::snapshot($handler)
+            ? (CallableInspector::tryInspect($handler, deferAbstractDispatch: false)
+                ?? throw new \TypeError('Route handler must be a valid PHP callable.'))
             : $handler;
     }
 
