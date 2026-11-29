@@ -6,6 +6,7 @@ namespace Componenta\Http\Router\Resolver;
 
 use Componenta\DI\CallableExecutorInterface;
 use Componenta\Http\Responder;
+use Componenta\Reflection\CallableInspector;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -32,7 +33,7 @@ final readonly class RouteHandlerMiddleware implements MiddlewareInterface
         // A callable array may contain references to the receiver or method.
         // Preserve the validated callable while retaining object identity.
         $this->handler = is_array($handler)
-            ? array_map(static fn (mixed $value): mixed => $value, $handler)
+            ? CallableInspector::snapshot($handler)
             : $handler;
     }
 

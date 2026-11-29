@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router;
 
+use Componenta\Reflection\CallableInspector;
+
 final readonly class RouteHandler
 {
     public mixed $value;
@@ -11,9 +13,7 @@ final readonly class RouteHandler
     public function __construct(mixed $value)
     {
         if (is_array($value)) {
-            $snapshot = [];
-            foreach ($value as $key => $part) { $snapshot[$key] = $part; }
-            $value = $snapshot;
+            $value = CallableInspector::snapshot($value);
         }
         $this->value = $value;
     }

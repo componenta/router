@@ -111,3 +111,17 @@ it('keeps the selected callable when caller references to its receiver and metho
     expect($middleware->process($request, $next)->getStatusCode())->toBe(201)
         ->and($executor->calls)->toBe(4);
 });
+
+
+it('preserves reversed callable keys and receiver identity through shared snapshots', function (): void {
+    $controller = new class {
+        public function show(): ResponseInterface { return new Response(201); }
+        public function other(): ResponseInterface { return new Response(410); }
+    };
+    $method = 'show';
+    $middleware = new RouteHandlerMiddleware([1 => &$method, 0 => &$controller], new RouteHandlerMiddlewareCountingExecutor());
+    $method = 'other';
+    $controller = new stdClass();
+
+    expect($middleware->process(new ServerRequest('GET', '/'), routeHandlerMiddlewareTerminal())->getStatusCode())->toBe(201);
+});

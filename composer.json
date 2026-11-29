@@ -12,6 +12,7 @@
         "componenta/http-responder": "^2.0",
         "componenta/middleware-factory": "^3.0",
         "componenta/path-resolver": "^1.0",
+        "componenta/reflection": "^3.1",
         "componenta/var-export": "^2.0.0",
         "psr/container": "^2.0",
         "psr/http-factory": "^1.1",
@@ -38,6 +39,7 @@
         },
         "branch-alias": {
             "dev-refactor/router-v4": "4.0.x-dev",
+            "dev-refactor/unified-reflection": "4.0.x-dev",
             "dev-refactor/unified-application-build-2026-11-27": "4.0.x-dev"
         }
     },
