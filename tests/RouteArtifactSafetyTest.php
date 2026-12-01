@@ -27,6 +27,30 @@ it('does not replace a standalone map with a closure of different lifetime', fun
 });
 
 
+it('publishes the standalone cache at a hard-linked name without rewriting the old inode', function (): void {
+    $root = sys_get_temp_dir() . '/router_cache_link_' . bin2hex(random_bytes(8));
+    mkdir($root, 0700);
+    $original = $root . '/original.php';
+    $cache = $root . '/cache.php';
+    file_put_contents($original, 'previous map');
+    try {
+        if (!@link($original, $cache)) {
+            test()->markTestSkipped('The fixture filesystem does not support hard links.');
+        }
+        $routes = (new Routes())->addRoute(RouteRecord::get('home', '/', 'Handler'));
+        (new RouteCacheGenerator())->generate($routes, $cache);
+
+        expect(\Componenta\Http\Router\CompiledRoutes::fromCache($cache)->has('home'))->toBeTrue()
+            ->and(file_get_contents($original))->toBe('previous map');
+    } finally {
+        if (is_file($cache)) {
+            unlink($cache);
+        }
+        unlink($original);
+        rmdir($root);
+    }
+});
+
 it('keeps filesystem failures and cleanup inside the standalone cache writer contract', function (string $case, bool $throwWarnings): void {
     $root = sys_get_temp_dir() . '/router_cache_io_' . bin2hex(random_bytes(8));
     mkdir($root);
@@ -58,7 +82,7 @@ it('keeps filesystem failures and cleanup inside the standalone cache writer con
             expect($warnings)->toBe(0)
                 ->and(file_get_contents($root . '/old.php'))->toBe('previous map')
                 ->and(is_dir($root . '/directory'))->toBeTrue()
-                ->and(glob($root . '/*.tmp.*'))->toBe([]);
+                ->and(scandir($root))->toBe(['.', '..', 'directory', 'old.php']);
 
             $current = set_error_handler(static fn () => true);
             restore_error_handler();
@@ -123,7 +147,10 @@ foreach ([false, true] as $throwWarnings) {
             'published' => \Componenta\Http\Router\CompiledRoutes::fromCache($file)->has('published'),
             'warnings' => $warnings,
             'handlerRestored' => $current === $handler,
-            'temporaryFiles' => glob($file . '.tmp.*'),
+            'temporaryFiles' => array_values(array_diff(
+                scandir(__DIR__),
+                ['.', '..', 'probe.php', 'cache-0.php', 'cache-1.php'],
+            )),
         ];
     } finally {
         restore_error_handler();

@@ -22,6 +22,10 @@ use Componenta\Http\Router\Syntax\ColonSyntax;
 use Componenta\Http\Router\Syntax\CompositeSyntax;
 use Componenta\Http\Router\Syntax\CurlySyntax;
 use Componenta\Http\Router\Syntax\SquareBracketSyntax;
+use Componenta\Stdlib\Exception\FileWriteCleanupException;
+use Componenta\Stdlib\Exception\FileWriteExceptionInterface;
+use Componenta\Stdlib\FileWriteOptions;
+use Componenta\Stdlib\FileWriter;
 use Componenta\VarExport\VarExport;
 use Componenta\VarExport\ArrayExporter;
 use Componenta\VarExport\EnumExporter;
@@ -195,6 +199,38 @@ final class RouteCacheGenerator
      */
     private function writeFile(string $filename, string $content): void
     {
+        if (preg_match('~\A[a-z0-9+.-]+://~i', $filename) === 1 || str_contains($filename, "\0")) {
+            $this->writeWithStreamWrapper($filename, $content);
+        } else {
+            try {
+                FileWriter::replaceAtomic(
+                    $filename,
+                    $content,
+                    new FileWriteOptions(directoryPermissions: 0o755),
+                    createdPermissionsMask: 0o755,
+                );
+            } catch (FileWriteExceptionInterface $failure) {
+                $primary = $failure instanceof FileWriteCleanupException ? $failure->writeFailure : $failure;
+                $cause = $primary;
+                while ($cause !== null && !$cause instanceof \ErrorException) {
+                    $cause = $cause->getPrevious();
+                }
+                throw new RuntimeException("Failed to write route cache: $filename", previous: $cause ?? $primary);
+            }
+        }
+
+        if (function_exists('opcache_invalidate')) {
+            set_error_handler(static fn (): bool => true, E_WARNING);
+            try {
+                opcache_invalidate($filename, true);
+            } finally {
+                restore_error_handler();
+            }
+        }
+    }
+
+    private function writeWithStreamWrapper(string $filename, string $content): void
+    {
         $directory = dirname($filename);
         $tempFile = null;
         $stream = null;
@@ -230,14 +266,6 @@ final class RouteCacheGenerator
                 throw new RuntimeException("Failed to publish route cache: $filename");
             }
             $tempFile = null;
-
-            if (function_exists('opcache_invalidate')) {
-                try {
-                    opcache_invalidate($filename, true);
-                } catch (\ErrorException) {
-                    // A restricted OPcache API cannot undo the completed publication.
-                }
-            }
         } catch (\ErrorException|\ValueError $error) {
             throw new RuntimeException("Failed to write route cache: $filename", previous: $error);
         } finally {
