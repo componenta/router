@@ -143,7 +143,7 @@ it('resolves the route handler through the configured standalone middleware fact
     );
     $container = (new \Componenta\DI\ContainerFactory())->create($composition->config, $composition->dependencies);
     $response = new \Nyholm\Psr7\Response(204);
-    $middleware = $container->get(\Componenta\Http\Middleware\MiddlewareFactory::class)->createMiddleware(
+    $middleware = $container->service(\Componenta\Http\Middleware\MiddlewareFactory::class)->createMiddleware(
         new \Componenta\Http\Router\RouteHandler(static fn () => $response),
     );
     $next = new class implements \Psr\Http\Server\RequestHandlerInterface {

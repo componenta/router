@@ -68,7 +68,7 @@ it('does not initialize a responder for PSR handler results', function (string $
             public function handle(ServerRequestInterface $request): ResponseInterface { return $this->response; }
         },
     };
-    $middleware = $container->get(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => $result));
+    $middleware = $container->service(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => $result));
 
     expect($container->has(ResponseFactoryInterface::class))->toBeFalse()
         ->and($middleware->process(new ServerRequest('GET', '/'), unusedRouteHandler()))->toBe($response)
@@ -95,7 +95,7 @@ it('uses the explicitly registered responder for non-PSR values', function (mixe
     }
     // The responder already owns its factories; no PSR-17 services need to be registered.
     $container = optionalResponderContainer([Responder::class => $responder]);
-    $middleware = $container->get(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => $value));
+    $middleware = $container->service(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => $value));
     expect($container->has(ResponseFactoryInterface::class))->toBeFalse()
         ->and($responses->calls)->toBe(0)->and($initialized)->toBe(0);
 
@@ -120,7 +120,7 @@ it('propagates the configured responder factory failure when normalization is ne
             throw $failure;
         },
     ]);
-    $middleware = $container->get(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => ['value' => 'response']));
+    $middleware = $container->service(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => ['value' => 'response']));
     expect($resolved)->toBe(0);
 
     try {
@@ -140,7 +140,7 @@ it('propagates failures raised by the configured responder itself', function ():
         public function createResponse(int $code = 200, string $reasonPhrase = ''): ResponseInterface { throw $this->failure; }
     };
     $container = optionalResponderContainer([Responder::class => new Responder($responses, new Psr17Factory())]);
-    $middleware = $container->get(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => ['value' => 'response']));
+    $middleware = $container->service(MiddlewareFactory::class)->createMiddleware(new RouteHandler(static fn () => ['value' => 'response']));
 
     try {
         $middleware->process(new ServerRequest('GET', '/'), unusedRouteHandler());

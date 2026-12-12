@@ -15,9 +15,9 @@ final readonly class RouterFactory
     public function __invoke(ContainerValue $container): Router
     {
         return new Router(
-            routes: $container->get(RouteLocatorInterface::class)->getRoutes(),
-            matcher: $container->get(MatcherInterface::class),
-            generator: $container->get(GeneratorInterface::class),
+            routes: $container->service(RouteLocatorInterface::class)->getRoutes(),
+            matcher: $container->service(MatcherInterface::class),
+            generator: $container->service(GeneratorInterface::class),
         );
     }
 }

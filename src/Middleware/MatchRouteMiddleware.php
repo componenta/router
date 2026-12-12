@@ -73,6 +73,6 @@ final class MatchRouteMiddleware implements MiddlewareInterface
 
     public static function createFromContainer(ContainerValue $container): self
     {
-        return new self($container->get(Router::class), $container->get(RouterExceptionHandlerInterface::class));
+        return new self($container->service(Router::class), $container->service(RouterExceptionHandlerInterface::class));
     }
 }

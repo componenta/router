@@ -27,7 +27,7 @@ it('uses an explicit cache filename and falls back to the source when optimizati
                 ConfigKey::COMPILED_PIPELINE => $enabled,
                 DIConfigKey::DEPENDENCIES => [DIConfigKey::SERVICES => [PathResolverInterface::class => new PathResolver($root)]],
             ]);
-        $locator = (new ContainerFactory())->create($composition->config, $composition->dependencies)->get(RouteLocatorInterface::class);
+        $locator = (new ContainerFactory())->create($composition->config, $composition->dependencies)->service(RouteLocatorInterface::class);
         expect(array_keys($locator->getRoutes()->toArray()))->toBe([$enabled ? 'built' : 'source']);
     } finally {
         foreach (glob($root . '/*') as $file) { unlink($file); }
@@ -56,7 +56,7 @@ PHP);
                 ConfigKey::ROUTES_CACHE_FILE => 'optimized.php',
                 DIConfigKey::DEPENDENCIES => [DIConfigKey::SERVICES => [PathResolverInterface::class => new PathResolver($root)]],
             ]);
-        $locator = (new ContainerFactory())->create($composition->config, $composition->dependencies)->get(RouteLocatorInterface::class);
+        $locator = (new ContainerFactory())->create($composition->config, $composition->dependencies)->service(RouteLocatorInterface::class);
 
         foreach ([[], [], ['unused' => true], []] as $context) {
             $routes = $locator->getRoutes($context);

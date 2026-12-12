@@ -44,7 +44,7 @@ class DispatchRouteMiddleware implements MiddlewareInterface
 
     public static function createFromContainer(ContainerValue $container): self
     {
-        return new self($container->get(MiddlewareFactory::class));
+        return new self($container->service(MiddlewareFactory::class));
     }
 
     /**

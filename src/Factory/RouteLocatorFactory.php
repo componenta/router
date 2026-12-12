@@ -15,9 +15,9 @@ final readonly class RouteLocatorFactory
 {
     public function __invoke(ContainerValue $container): RouteLocatorInterface
     {
-        $paths = $container->get(PathResolverInterface::class);
+        $paths = $container->service(PathResolverInterface::class);
         $routesFile = $paths->resolve($container->config->string(ConfigKey::ROUTES_FILE));
-        $source = new RouteLocator($routesFile, $container->get(CompilerInterface::class), useCache: false);
+        $source = new RouteLocator($routesFile, $container->service(CompilerInterface::class), useCache: false);
         if ($container->config->environment->match('APP_ENV', 'production')
             && $container->config->bool(ConfigKey::COMPILED_PIPELINE, true)) {
             return new CachedRouteLocator(self::cacheFile($container), static fn (): RouteLocator => $source);
@@ -28,7 +28,7 @@ final readonly class RouteLocatorFactory
     /** @param list<string> $reservedPaths Other artifact paths owned by the integrating application. */
     public static function cacheFile(ContainerValue $container, array $reservedPaths = []): string
     {
-        $paths = $container->get(PathResolverInterface::class);
+        $paths = $container->service(PathResolverInterface::class);
         $routes = $paths->resolve($container->config->string(ConfigKey::ROUTES_FILE));
         $value = $container->config->get(ConfigKey::ROUTES_CACHE_FILE, null);
         if ($value !== null && (!is_string($value) || trim($value) === '')) {

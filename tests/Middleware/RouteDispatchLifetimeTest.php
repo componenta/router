@@ -129,7 +129,7 @@ final class RouteDispatchLifetimeTest extends TestCase
             ],
         );
 
-        return (new ContainerFactory())->create($composition->config, $composition->dependencies)->get(DispatchRouteMiddleware::class);
+        return (new ContainerFactory())->create($composition->config, $composition->dependencies)->service(DispatchRouteMiddleware::class);
     }
 
     private function request(): ServerRequestInterface

@@ -22,12 +22,12 @@ final readonly class RouteHandlerResolverFactory
             $responder = $reflection->newLazyProxy(static function () use ($container, $reflection): Responder {
                 // Native proxies require an initialized backing object; the
                 // application's responder registration may itself already be lazy.
-                return $reflection->initializeLazyObject($container->get(Responder::class));
+                return $reflection->initializeLazyObject($container->service(Responder::class));
             });
         }
 
         return new RouteHandlerResolver(
-            executor: $container->get(CallableExecutorInterface::class),
+            executor: $container->service(CallableExecutorInterface::class),
             responder: $responder,
         );
     }
