@@ -2,14 +2,26 @@
 
 declare(strict_types=1);
 
+use Componenta\Config\Config;
 use Componenta\Config\ConfigKey as BaseConfigKey;
+use Componenta\Config\ContainerValue;
+use Componenta\Config\Environment;
+use Componenta\Config\Exception\InvalidContainerValueException;
+use Componenta\DI\CallableExecutorInterface;
+use Componenta\Http\Middleware\MiddlewareFactory;
 use Componenta\Http\Router\ConfigProvider;
 use Componenta\Http\Router\Contract\GeneratorInterface;
 use Componenta\Http\Router\Contract\MatcherInterface;
 use Componenta\Http\Router\Contract\RouteCollectorInterface;
 use Componenta\Http\Router\Contract\RouteLocatorInterface;
 use Componenta\Http\Router\Exception\RouteNotRegisteredException;
+use Componenta\Http\Router\Factory\DispatchRouteMiddlewareFactory;
+use Componenta\Http\Router\Factory\MatchRouteMiddlewareFactory;
+use Componenta\Http\Router\Factory\RouteHandlerResolverFactory;
 use Componenta\Http\Router\Factory\RouterFactory;
+use Componenta\Http\Router\Middleware\DispatchRouteMiddleware;
+use Componenta\Http\Router\Middleware\MatchRouteMiddleware;
+use Componenta\Http\Router\Router;
 use Componenta\Http\Router\RouteRecord;
 use Componenta\Http\Router\Routes;
 use Psr\Container\ContainerInterface;
@@ -99,11 +111,12 @@ it('builds a router without requiring located routes to implement matcher or gen
         RouteRecord::get('posts.show', '/posts/{id}', static fn () => null),
     );
 
-    $router = (new RouterFactory())(new RouterFactoryContainer([
+    $services = new RouterFactoryContainer([
         RouteLocatorInterface::class => new RouterFactoryRouteLocator($routes),
         MatcherInterface::class => new Routes(),
         GeneratorInterface::class => new Routes(),
-    ]));
+    ]);
+    $router = (new RouterFactory())(new ContainerValue($services, new Config([], new Environment([]))));
 
     $match = $router->match('/posts/42', 'GET');
     $url = $router->generate('posts.show', ['id' => 42]);
@@ -142,3 +155,19 @@ it('resolves the route handler through the configured standalone middleware fact
     expect($middleware)->toBeInstanceOf(\Componenta\Http\Router\Resolver\RouteHandlerMiddleware::class)
         ->and($middleware->process(new \Nyholm\Psr7\ServerRequest('GET', '/'), $next))->toBe($response);
 });
+
+it('reports the invalid dependency at each router factory boundary', function (callable $factory, string $id): void {
+    $container = new ContainerValue(
+        new RouterFactoryContainer([$id => new stdClass()]),
+        new Config([], new Environment([])),
+    );
+
+    expect(fn () => $factory($container))->toThrow(InvalidContainerValueException::class, $id);
+})->with([
+    'router' => [new RouterFactory(), RouteLocatorInterface::class],
+    'resolver' => [new RouteHandlerResolverFactory(), CallableExecutorInterface::class],
+    'match' => [new MatchRouteMiddlewareFactory(), Router::class],
+    'dispatch' => [new DispatchRouteMiddlewareFactory(), MiddlewareFactory::class],
+    'static match' => [[MatchRouteMiddleware::class, 'createFromContainer'], Router::class],
+    'static dispatch' => [[DispatchRouteMiddleware::class, 'createFromContainer'], MiddlewareFactory::class],
+]);

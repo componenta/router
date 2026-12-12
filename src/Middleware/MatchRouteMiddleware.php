@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Middleware;
 
+use Componenta\Config\ContainerValue;
 use Componenta\Http\Router\Exception\RouterException;
 use Componenta\Http\Router\Exception\RouteAttributeConflictException;
 use Componenta\Http\Router\MatchResult;
 use Componenta\Http\Router\Router;
-use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -71,7 +71,7 @@ final class MatchRouteMiddleware implements MiddlewareInterface
         return $result instanceof MatchResult ? $result : null;
     }
 
-    public static function createFromContainer(ContainerInterface $container): self
+    public static function createFromContainer(ContainerValue $container): self
     {
         return new self($container->get(Router::class), $container->get(RouterExceptionHandlerInterface::class));
     }

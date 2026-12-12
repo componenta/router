@@ -1,6 +1,8 @@
 # Componenta Router
 
-Requires PHP 8.5.13 or newer, Componenta Config 4, DI 6, HTTP Responder 2 and Middleware Factory 3.
+Requires PHP 8.5.13 or newer, Componenta Config 4.1, DI 6, HTTP Responder 2 and Middleware Factory 3.
+
+DI factories and both middleware `createFromContainer()` methods accept `Componenta\Config\ContainerValue`. Pass the object returned by `ContainerFactory::create()` directly. The responder is still resolved lazily.
 
 Runtime HTTP router for Componenta applications. The package provides immutable route records, fluent route building, route groups, route collections, path pattern compilation, optimized compiled routes, URL generation, PSR-15 route matching and dispatch middleware, handler resolution, and router exception handlers.
 

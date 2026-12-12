@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Middleware;
 
+use Componenta\Config\ContainerValue;
 use Componenta\Http\Middleware\Exception\MiddlewareResolutionExceptionInterface;
 use Componenta\Http\Middleware\MiddlewareFactory;
 use Componenta\Http\Middleware\MiddlewareGroup;
 use Componenta\Http\Router\MatchResult;
-use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -42,7 +42,7 @@ class DispatchRouteMiddleware implements MiddlewareInterface
         return $handler->handle($request);
     }
 
-    public static function createFromContainer(ContainerInterface $container): self
+    public static function createFromContainer(ContainerValue $container): self
     {
         return new self($container->get(MiddlewareFactory::class));
     }

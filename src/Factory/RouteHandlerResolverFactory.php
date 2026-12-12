@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Factory;
 
+use Componenta\Config\ContainerValue;
 use Componenta\DI\CallableExecutorInterface;
 use Componenta\Http\Responder;
 use Componenta\Http\Router\Resolver\RouteHandlerResolver;
-use Psr\Container\ContainerInterface;
 use ReflectionClass;
 
 final readonly class RouteHandlerResolverFactory
 {
-    public function __invoke(ContainerInterface $container): RouteHandlerResolver
+    public function __invoke(ContainerValue $container): RouteHandlerResolver
     {
         $responder = null;
         if ($container->has(Responder::class)) {

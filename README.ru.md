@@ -1,6 +1,8 @@
 # Componenta Router
 
-Требуются PHP 8.5.13 или новее, Componenta Config 4, DI 6, HTTP Responder 2 и Middleware Factory 3.
+Требуются PHP 8.5.13 или новее, Componenta Config 4.1, DI 6, HTTP Responder 2 и Middleware Factory 3.
+
+Фабрики DI и методы `createFromContainer()` обоих middleware принимают `Componenta\Config\ContainerValue`. Передавайте результат `ContainerFactory::create()` напрямую. Сервис `Responder` по-прежнему загружается по требованию.
 
 HTTP-роутер для PHP 8.5.13+ и PSR-7/PSR-15 приложений. Пакет отвечает за регистрацию маршрутов, сопоставление запроса с маршрутом, генерацию URL, группировку маршрутов, выполнение промежуточных обработчиков маршрута, прямое разрешение обработчиков маршрута через DI и загрузку скомпилированного кеша маршрутов.
 
