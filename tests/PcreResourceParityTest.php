@@ -156,7 +156,8 @@ it('preserves lazy prepared records and map validation when PCRE execution limit
             ini_set('pcre.backtrack_limit', '1000000');
             ini_set('pcre.recursion_limit', '100000');
             $source = new Routes();
-            $token = '(?:a?){20}';
+            // Spell 'a' as hex to avoid reusing the PCRE cache entry warmed by the JIT cases.
+            $token = '(?:\x61?){20}';
             $source->addRoute(RouteRecord::get('home', '/home', 'H', tokens: ['unused' => $token]));
             $source->addRoute(RouteRecord::get('dynamic', '/dynamic/{id}', 'H', tokens: ['unused' => $token]));
             $source->addRoute(RouteRecord::get('optional', '/{value?}', 'H'));
