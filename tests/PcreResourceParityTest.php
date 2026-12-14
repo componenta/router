@@ -383,23 +383,38 @@ it('does not execute lower priority dynamic routes when a static hit establishes
 it('keeps invalid PCRE failures inside the router exception boundary with an application error handler', function (string $syntaxClass, string $pattern): void {
     $syntax = new $syntaxClass();
     $generate = static fn () => $syntax->buildPath($pattern, ['id' => 42], ['id' => '['], [], 'invalid');
-    $original = null;
+    $warning = null;
+    set_error_handler(static function (int $severity, string $message) use (&$warning): bool {
+        if ($severity !== E_WARNING || $warning !== null || !str_starts_with($message, 'preg_match(): Compilation failed: ')) {
+            throw new ErrorException($message, 0, $severity);
+        }
+        $warning = $message;
+        return true;
+    });
     try {
         $generate();
         throw new LogicException('Expected an invalid PCRE to fail.');
     } catch (\Componenta\Http\Router\Exception\RoutePatternException $error) {
-        $original = $error->getMessage();
+        $original = $error;
+    } finally {
+        restore_error_handler();
     }
+    expect($warning)->not->toBeNull()->and($original->getPrevious())->toBeNull();
 
     $previous = new ErrorException('Application converted a PCRE warning into an exception.');
-    $handler = static fn () => throw $previous;
+    $handler = static function (int $severity, string $message) use ($warning, $previous): never {
+        if ($severity !== E_WARNING || $message !== $warning) {
+            throw new ErrorException($message, 0, $severity);
+        }
+        throw $previous;
+    };
     set_error_handler($handler);
     try {
         try {
             $generate();
             throw new LogicException('Expected an invalid PCRE to fail.');
         } catch (\Componenta\Http\Router\Exception\RoutePatternException $error) {
-            expect($error->getMessage())->toBe($original)
+            expect($error->getMessage())->toBe($original->getMessage())
                 ->and($error->getPrevious())->toBe($previous);
         }
 

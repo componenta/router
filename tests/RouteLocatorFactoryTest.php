@@ -12,6 +12,28 @@ use Componenta\Http\Router\Routes;
 use Componenta\Stdlib\PathResolver;
 use Componenta\Stdlib\PathResolverInterface;
 
+function tryRouteDirectorySymlink(string $target, string $link): bool
+{
+    if (!function_exists('symlink')) { return false; }
+
+    set_error_handler(static function (int $severity, string $message): bool {
+        if ($severity === E_WARNING && in_array($message, [
+            'symlink(): Permission denied',
+            'symlink(): Operation not permitted',
+            'symlink(): Operation not supported',
+            'symlink(): Function not implemented',
+        ], true)) {
+            return true;
+        }
+        throw new ErrorException($message, 0, $severity);
+    });
+    try {
+        return symlink($target, $link);
+    } finally {
+        restore_error_handler();
+    }
+}
+
 it('uses an explicit cache filename and falls back to the source when optimization is disabled', function (bool $enabled): void {
     $root = sys_get_temp_dir() . '/route_factory_' . bin2hex(random_bytes(8));
     mkdir($root);
@@ -74,11 +96,6 @@ it('protects a reserved artifact behind a directory alias before its descendants
     $root = sys_get_temp_dir() . '/route_future_artifact_' . bin2hex(random_bytes(8));
     mkdir($root);
     mkdir($root . '/real');
-    if (!@symlink($root . '/real', $root . '/alias')) {
-        rmdir($root . '/real');
-        rmdir($root);
-        test()->markTestSkipped('Symbolic links unavailable.');
-    }
 
     $container = static function (string $file) use ($root): \Componenta\Config\ContainerValue {
         $composition = (new ConfigFactory())->create(new Environment([]),
@@ -93,6 +110,9 @@ it('protects a reserved artifact behind a directory alias before its descendants
     };
 
     try {
+        if (!tryRouteDirectorySymlink($root . '/real', $root . '/alias')) {
+            test()->markTestSkipped('Symbolic links unavailable.');
+        }
         $reserved = $root . '/real/not-yet-created/nested/classes.php';
         $alias = 'alias/not-yet-created/nested/classes.php';
         expect(is_dir(dirname($reserved)))->toBeFalse();
@@ -109,7 +129,7 @@ it('protects a reserved artifact behind a directory alias before its descendants
             ->toThrow(InvalidArgumentException::class, 'Cannot resolve route artifact path');
     } finally {
         if (is_link($root . '/dangling')) { unlink($root . '/dangling'); }
-        unlink($root . '/alias');
+        if (is_link($root . '/alias')) { unlink($root . '/alias'); }
         rmdir($root . '/real');
         rmdir($root);
     }
@@ -129,7 +149,7 @@ it('preserves literal backslashes in resolved POSIX artifact paths without weake
     $sourceFile = $root . '/a\b/routes.php';
     $otherFile = $root . '/a/b/routes.php';
     try {
-        if (!@symlink($root . '/a\b', $alias)) {
+        if (!tryRouteDirectorySymlink($root . '/a\b', $alias)) {
             test()->markTestSkipped('Symbolic links unavailable.');
         }
         file_put_contents($sourceFile, 'source');
