@@ -17,6 +17,20 @@ it('keeps loader arguments isolated while allowing a trusted file to replace its
     } finally { unlink($file); }
 });
 
+it('leaves references defined by the route source alone when returning the collection', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'router_source_');
+    if ($file === false) { throw new RuntimeException('Cannot create fixture.'); }
+    try {
+        $state = (object) ['value' => 'original'];
+        file_put_contents($file, '<?php $collection = &$state->value;');
+
+        $routes = (new RouteLocator($file, useCache: false))->getRoutes(['state' => $state]);
+
+        expect($routes)->toBeInstanceOf(Routes::class)
+            ->and($state->value)->toBe('original');
+    } finally { unlink($file); }
+});
+
 it('discards unexpected output from an invalid standalone cache without polluting the response', function (): void {
     $file = tempnam(sys_get_temp_dir(), 'router_map_');
     if ($file === false) { throw new RuntimeException('Cannot create fixture.'); }

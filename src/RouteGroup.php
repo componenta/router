@@ -24,7 +24,7 @@ final readonly class RouteGroup
     /** @var array<string, string> */
     private array $inheritedTokens;
 
-    /** @var array<string, mixed> */
+    /** @var array<string, scalar|null> */
     private array $inheritedDefaults;
 
     /** @var list<mixed> */
@@ -34,7 +34,7 @@ final readonly class RouteGroup
      * @param Routes $routes Parent routes collection
      * @param string $name Group name
      * @param string $prefix Path prefix for all routes in the group
-     * @param MiddlewareGroup|array|string $middleware Middleware applied to all routes
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middleware Middleware applied to all routes
      * @param array<string, string> $tokens Parameter patterns for routes
      * @param array<string, mixed> $defaults Default parameter values
      * @param self|null $parent Parent group for nested groups
@@ -62,14 +62,14 @@ final readonly class RouteGroup
             ? "$parent->fullName.$name"
             : $name;
 
-        $parentPrefix = $parent?->fullPrefix ?? '';
+        $parentPrefix = $parent->fullPrefix ?? '';
         $normalizedPrefix = rtrim($parentPrefix, '/') . '/' . ltrim($prefix, '/');
         $this->fullPrefix = $normalizedPrefix === '/' ? '' : rtrim($normalizedPrefix, '/');
 
-        $this->inheritedTokens = [...($parent?->inheritedTokens ?? []), ...$this->tokens];
-        $this->inheritedDefaults = [...($parent?->inheritedDefaults ?? []), ...$this->defaults];
+        $this->inheritedTokens = [...($parent->inheritedTokens ?? []), ...$this->tokens];
+        $this->inheritedDefaults = [...($parent->inheritedDefaults ?? []), ...$this->defaults];
         $this->inheritedMiddleware = [
-            ...($parent?->inheritedMiddleware ?? []),
+            ...($parent->inheritedMiddleware ?? []),
             ...($this->middleware?->toArray() ?? []),
         ];
     }
@@ -137,12 +137,11 @@ final readonly class RouteGroup
     }
 
     /**
-     * Creates a nested group and registers it in the parent collection so that
-     * routes referencing it by `fullName` (e.g. `'api.admin'`) are delegated
-     * correctly. Top-level groups self-register in {@see Routes::group()};
-     * nested groups must do the same here, or the group lookup in
-     * {@see Routes::addRoute()} returns false and the route silently bypasses
-     * the group's prefix and middleware.
+     * Register the nested group so later records can use its full name.
+     *
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middleware
+     * @param array<string, string> $tokens
+     * @param array<string, mixed> $defaults
      */
     public function group(
         string $name,

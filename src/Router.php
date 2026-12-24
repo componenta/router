@@ -46,6 +46,7 @@ final readonly class Router
     /**
      * Generate a URL for a named route.
      *
+     * @param array<string, mixed> $parameters
      * @throws RouteNotRegisteredException When route name is not found
      * @throws \InvalidArgumentException When required parameters are missing or invalid
      */

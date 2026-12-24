@@ -92,7 +92,7 @@ final class RouteLocator implements RouteLocatorInterface
 
         // The source may intentionally replace the route collection. Context
         // variables must not replace the loader's own arguments.
-        return (static function (string $__routeFile, array $__routeContext, string $__routeVarName): Routes {
+        $collection = (static function (string $__routeFile, array $__routeContext, string $__routeVarName): mixed {
             extract($__routeContext, EXTR_SKIP);
             if (!is_file($__routeFile) || !is_readable($__routeFile)) {
                 throw new \RuntimeException('Cannot read route source: ' . $__routeFile);
@@ -100,6 +100,11 @@ final class RouteLocator implements RouteLocatorInterface
             require $__routeFile;
             return ${$__routeVarName};
         })($this->filename, $context, $this->routesVarName);
+
+        if (!$collection instanceof Routes) {
+            throw new \TypeError(sprintf('Route variable $%s must contain a %s instance.', $this->routesVarName, Routes::class));
+        }
+        return $collection;
     }
 
     private static function validateRoutesVarName(string $name): void

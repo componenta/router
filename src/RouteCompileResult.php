@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router;
 
-use ReflectionReference;
+use Componenta\Http\Router\Internal\RouteDefinition;
 
 /**
  * Result of route pattern compilation. Owns the top-level metadata slots.
@@ -12,9 +12,13 @@ use ReflectionReference;
  */
 final readonly class RouteCompileResult
 {
+    /** @var array<string, string|null> */
     public array $parameters;
+    /** @var array<string, string|null> */
     public array $optionalParameters;
+    /** @var array<string, string> */
     public array $tokens;
+    /** @var array<string, mixed> */
     public array $defaults;
 
     /**
@@ -31,25 +35,10 @@ final readonly class RouteCompileResult
         array $tokens = [],
         array $defaults = [],
     ) {
-        $this->parameters = self::snapshot($parameters);
-        $this->optionalParameters = self::snapshot($optionalParameters);
-        $this->tokens = self::snapshot($tokens);
-        $this->defaults = self::snapshot($defaults);
-    }
-
-    private static function snapshot(array $values): array
-    {
-        // Preserve copy-on-write sharing on the ordinary reference-free path.
-        foreach ($values as $key => $_) {
-            if (ReflectionReference::fromArrayElement($values, $key) !== null) {
-                $copy = [];
-                foreach ($values as $name => $value) {
-                    $copy[$name] = $value;
-                }
-                return $copy;
-            }
-        }
-        return $values;
+        $this->parameters = RouteDefinition::snapshot($parameters);
+        $this->optionalParameters = RouteDefinition::snapshot($optionalParameters);
+        $this->tokens = RouteDefinition::snapshot($tokens);
+        $this->defaults = RouteDefinition::snapshot($defaults);
     }
 
     public function hasParameters(): bool

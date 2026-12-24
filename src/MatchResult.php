@@ -6,7 +6,7 @@ namespace Componenta\Http\Router;
 
 use Componenta\Http\Middleware\MiddlewareGroup;
 use Componenta\Http\Router\Contract\RouteCollectorInterface;
-use ReflectionReference;
+use Componenta\Http\Router\Internal\RouteDefinition;
 
 /**
  * Result of successful route matching
@@ -27,6 +27,7 @@ final class MatchResult
     /** @var array<string, mixed> */
     public readonly array $parameters;
 
+    /** @param array<string, mixed> $parameters */
     public function __construct(
         public readonly string $name,
         public readonly RouteHandler $handler,
@@ -34,14 +35,6 @@ final class MatchResult
         array $parameters,
         private readonly RouteCollectorInterface|RouteRecord $rr,
     ) {
-        // A custom matcher can supply caller-owned reference slots. Preserve
-        // the selected values without copying ordinary reference-free arrays.
-        foreach ($parameters as $key => $_) {
-            if (ReflectionReference::fromArrayElement($parameters, $key) !== null) {
-                $parameters = array_map(static fn (mixed $value): mixed => $value, $parameters);
-                break;
-            }
-        }
-        $this->parameters = $parameters;
+        $this->parameters = RouteDefinition::snapshot($parameters);
     }
 }

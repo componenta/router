@@ -13,7 +13,10 @@ use Componenta\Http\Router\RouteCompileResult;
 use Componenta\Http\Router\RouteRecord;
 use Componenta\Http\Router\Syntax\CompositeSyntax;
 
-/** @internal Immutable source route index. */
+/**
+ * @internal Immutable source route index.
+ * @phpstan-import-type IndexData from RouteMatchIndex
+ */
 final readonly class SourceRouteIndex
 {
     private RouteMatchIndex $index;
@@ -65,7 +68,7 @@ final readonly class SourceRouteIndex
         return $this->patterns[$name];
     }
 
-    /** @return array{staticRoutes: array, dynamicIndex: array, methodAliases: array} */
+    /** @return IndexData */
     public function export(): array
     {
         return $this->index->export();

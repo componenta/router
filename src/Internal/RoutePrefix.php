@@ -9,6 +9,7 @@ use Componenta\Http\Router\Contract\CompilerInterface;
 /** @internal Conservative literal path discriminator shared by both matching paths. */
 final class RoutePrefix
 {
+    /** @param array<string, string|null> $optional */
     public static function forPattern(string $path, bool $standardSyntax, array $optional = []): string
     {
         if (!$standardSyntax) { return '*'; }
@@ -27,7 +28,10 @@ final class RoutePrefix
         return $end === false || $end === 0 ? '*' : substr($literal, 0, $end);
     }
 
-    /** Check the tail after a possibly omitted slash and optional placeholder. */
+    /**
+     * Check the tail after a possibly omitted slash and optional placeholder.
+     * @param array<string, string|null> $optional
+     */
     private static function hasGuaranteedBoundary(string $path, int $offset, array $optional): bool
     {
         $marker = $path[$offset] ?? '';
@@ -45,7 +49,7 @@ final class RoutePrefix
             $name = InlineConstraint::nameAt($path, $nameOffset);
             if ($name === null || !array_key_exists($name, $optional)) { return true; }
             try {
-                if ($marker === ':') {
+                if ($close === null) {
                     $end = InlineConstraint::colonParameter($path, $offset)['end'];
                 } else {
                     $closing = InlineConstraint::bracketEnd($path, $offset, $close);
@@ -65,7 +69,11 @@ final class RoutePrefix
         return true;
     }
 
-    /** @param list<string> $names */
+    /**
+     * @param array<string, string> $tokens
+     * @param list<string> $names
+     * @param array<string, string|null> $optional
+     */
     public static function indexedKey(string $path, bool $standardSyntax, array $tokens, array $names, array $optional = []): string
     {
         $prefix = self::forPattern($path, $standardSyntax, $optional);
@@ -108,7 +116,12 @@ final class RoutePrefix
         };
     }
 
-    /** Fixed-width, required single-segment parameters allow positional literal discrimination. */
+    /**
+     * Required single-segment parameters allow positional literal discrimination.
+     * @param list<string> $parts
+     * @param array<string, string> $tokens
+     * @param list<string> $names
+     */
     private static function positionalKey(array $parts, string $prefix, array $tokens, array $names): string
     {
         $seen = false;
@@ -140,7 +153,7 @@ final class RoutePrefix
             // Empty metadata buckets signal whether positional lookup is needed
             // for this method and for the request's exact segment count.
             $index['@'] ??= [];
-            $index[substr($key, 0, strpos($key, ':'))] ??= [];
+            $index[substr($key, 0, strcspn($key, ':'))] ??= [];
         }
         $index[$key][] = $ordinal;
     }
@@ -179,7 +192,7 @@ final class RoutePrefix
     {
         if ($index === []) { return []; }
         $selected = $index['*'] ?? [];
-        $merged = false;
+        $merged = null;
         $suffix = '!' . substr($uri, strrpos($uri, '/') + 1) . ':';
         if (isset($index[$suffix . '*'])) { self::append($selected, $merged, $index[$suffix . '*']); }
         $positions = [];
@@ -200,7 +213,8 @@ final class RoutePrefix
         $prefix = $uri;
         if (strlen($uri) > $maxPrefixLength) {
             $prefix = substr($uri, 0, $maxPrefixLength + 1);
-            $prefix = substr($prefix, 0, strrpos($prefix, '/'));
+            $end = strrpos($prefix, '/');
+            $prefix = $end === false ? '' : substr($prefix, 0, $end);
         }
         while ($prefix !== '') {
             if (isset($index[$prefix])) { self::append($selected, $merged, $index[$prefix]); }
@@ -212,25 +226,25 @@ final class RoutePrefix
             if ($end === false || $end === 0) { break; }
             $prefix = substr($prefix, 0, $end);
         }
-        if ($merged) {
-            $selected = array_keys($selected);
+        if ($merged !== null) {
+            $selected = array_keys($merged);
             sort($selected, SORT_NUMERIC);
         }
         return $selected;
     }
 
-    private static function append(array &$selected, bool &$merged, array $bucket): void
+    /**
+     * @param list<int> $selected
+     * @param array<int, true>|null $merged
+     * @param list<int> $bucket
+     */
+    private static function append(array &$selected, ?array &$merged, array $bucket): void
     {
         if ($bucket === []) { return; }
         if ($selected === []) { $selected = $bucket; return; }
-        // Convert to an ordinal set only when multiple non-empty buckets
-        // contribute candidates. Merge into the set instead of repeatedly
-        // copying the growing list; the single-bucket path stays unchanged.
-        if (!$merged) {
-            $selected = array_fill_keys($selected, true);
-            $merged = true;
-        }
-        $selected += array_fill_keys($bucket, true);
+        // Keep a single bucket as a list. Only allocate a set when merging.
+        $merged ??= array_fill_keys($selected, true);
+        $merged += array_fill_keys($bucket, true);
     }
 
     private function __construct() {}

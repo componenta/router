@@ -28,8 +28,8 @@ interface CompilerInterface
      * Compile a route pattern into a regular expression.
      *
      * @param string $pattern The route pattern (e.g., "/users/[id:\d+]")
-     * @param array $tokens Custom parameter constraints
-     * @param array $defaults Default parameter values
+     * @param array<string, string> $tokens Custom parameter constraints
+     * @param array<string, mixed> $defaults Default parameter values
      * @return RouteCompileResult The compiled regex and parameter information
      */
     public function compile(string $pattern, array $tokens = [], array $defaults = []): RouteCompileResult;

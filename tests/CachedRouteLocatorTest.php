@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Componenta\Http\Router\Cache\RouteCacheGenerator;
 use Componenta\Http\Router\Contract\RouteCollectorInterface;
 use Componenta\Http\Router\Contract\RouteLocatorInterface;
+use Componenta\Http\Router\Internal\PreparedMap;
 use Componenta\Http\Router\Locator\CachedRouteLocator;
 use Componenta\Http\Router\RouteRecord;
 use Componenta\Http\Router\Routes;
@@ -33,7 +34,7 @@ it('accepts a generated empty map without invoking the source', function (): voi
     }
 });
 
-it('falls back before exposing invalid derived route metadata', function (string $field, array $invalid, bool $global = false): void {
+it('falls back before exposing invalid derived route metadata', function (string $field, mixed $invalid, bool $global = false): void {
     $source = new Routes();
     $source->addRoute(RouteRecord::get('item', '/items/{id}', 'ItemsHandler'));
     $data = (new RouteCacheGenerator())->compile($source);
@@ -42,6 +43,9 @@ it('falls back before exposing invalid derived route metadata', function (string
     } else {
         $data['routeData']['item'][$field] = $invalid;
     }
+    // Exercise the metadata checks even when the file has a matching fingerprint.
+    $data = PreparedMap::seal($data);
+    expect(CompiledRoutes::tryFromArray($data))->toBeNull();
     $file = tempnam(sys_get_temp_dir(), 'route_metadata_');
 
     try {
@@ -62,6 +66,16 @@ it('falls back before exposing invalid derived route metadata', function (string
         unlink($file);
     }
 })->with([
+    'missing compiler value' => ['compilerSyntax', null, true],
+    'unsupported generator class' => ['generationSyntax', stdClass::class, true],
+    'non-boolean generation switch' => ['explicitGenerationSyntax', 1, true],
+    'null route data' => ['routeData', null, true],
+    'null global constraints' => ['defaultTokens', null, true],
+    'non-list middleware' => ['middlewares', ['named' => 'First']],
+    'repeated method' => ['methods', ['GET', 'GET']],
+    'null method list' => ['methods', null],
+    'invalid group' => ['group', false],
+    'null source record' => ['record', null],
     'capture is an array' => ['paramNames', [['id']]],
     'capture is an integer' => ['paramNames', [17]],
     'capture is empty' => ['paramNames', ['']],
@@ -80,11 +94,13 @@ it('falls back before exposing invalid derived route metadata', function (string
     'global token has a numeric name' => ['defaultTokens', [0 => '\d+'], true],
 ]);
 
-it('falls back before exposing invalid nested route records', function (string $field, array $invalid): void {
+it('falls back before exposing invalid nested route records', function (string $field, mixed $invalid): void {
     $source = new Routes();
     $source->addRoute(RouteRecord::get('item', '/items/{id}', 'ItemsHandler', tokens: ['id' => '\d+']));
     $data = (new RouteCacheGenerator())->compile($source);
     $data['routeData']['item']['record'][$field] = $invalid;
+    $data = PreparedMap::seal($data);
+    expect(CompiledRoutes::tryFromArray($data))->toBeNull();
     $file = tempnam(sys_get_temp_dir(), 'route_record_');
     if ($file === false) {
         throw new RuntimeException('Cannot create a route cache fixture.');
@@ -108,6 +124,8 @@ it('falls back before exposing invalid nested route records', function (string $
         unlink($file);
     }
 })->with([
+    'null source tokens' => ['tokens', null],
+    'null source defaults' => ['defaults', null],
     'token has a non-string value' => ['tokens', ['id' => []]],
     'token has a numeric name' => ['tokens', [0 => '\d+']],
     'token has an invalid expression' => ['tokens', ['id' => '[']],
@@ -120,6 +138,8 @@ it('preserves source exceptions after rejecting invalid cached records', functio
     $source->addRoute(RouteRecord::get('item', '/items/{id}', 'ItemsHandler'));
     $data = (new RouteCacheGenerator())->compile($source);
     $data['routeData']['item']['record']['tokens'] = ['id' => []];
+    $data = PreparedMap::seal($data);
+    expect(CompiledRoutes::tryFromArray($data))->toBeNull();
     $file = tempnam(sys_get_temp_dir(), 'route_record_');
     if ($file === false) {
         throw new RuntimeException('Cannot create a route cache fixture.');

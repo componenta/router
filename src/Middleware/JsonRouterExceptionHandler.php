@@ -7,6 +7,7 @@ namespace Componenta\Http\Router\Middleware;
 use Componenta\Http\Router\Exception\MethodNotAllowedException;
 use Componenta\Http\Router\Exception\RouteNotFoundException;
 use Componenta\Http\Router\Exception\RouterException;
+use Componenta\Stdlib\StreamWriter;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -54,8 +55,9 @@ final readonly class JsonRouterExceptionHandler implements RouterExceptionHandle
             ->createResponse($status)
             ->withHeader('Content-Type', 'application/json');
 
-        $response->getBody()->write(
-            json_encode($data, $this->jsonFlags | JSON_THROW_ON_ERROR)
+        StreamWriter::write(
+            $response->getBody(),
+            json_encode($data, $this->jsonFlags | JSON_THROW_ON_ERROR),
         );
 
         return $response;

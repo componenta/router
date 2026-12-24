@@ -7,7 +7,12 @@ namespace Componenta\Http\Router\Internal;
 /** @internal Shared extraction and lossless conversion for both matching strategies. */
 final class RouteParameters
 {
-    /** @param list<string> $names */
+    /**
+     * @param array<array-key, string|null> $matches
+     * @param list<string> $names
+     * @param array<string, mixed> $defaults
+     * @return array<string, mixed>
+     */
     public static function extract(array $matches, array $names, array $defaults): array
     {
         foreach ($names as $name) {

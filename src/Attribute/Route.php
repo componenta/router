@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Attribute;
 
+use Componenta\Reflection\CallableInspector;
+
 /**
  * Route attribute for controller methods and invokable classes
  *
@@ -27,8 +29,9 @@ namespace Componenta\Http\Router\Attribute;
 #[\Attribute(\Attribute::TARGET_METHOD | \Attribute::TARGET_CLASS)]
 readonly class Route
 {
-    /** @var list<string> */
+    /** @var array<array-key, string> */
     public array $methods;
+    /** @var array<array-key, mixed> */
     public array $middlewares;
     /** @var array<string, string> */
     public array $tokens;
@@ -39,6 +42,7 @@ readonly class Route
      * @param string $name Unique route name
      * @param string $path URL pattern (supports [param], [?param], [param:\d+], [?param=default])
      * @param array<string>|string $methods HTTP methods (string: 'GET', 'GET|POST'; array: ['GET', 'POST'])
+     * @param array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter regex constraints
      * @param array<string, mixed> $defaults Default parameter values
      * @param string|null $group Route group name
@@ -54,17 +58,11 @@ readonly class Route
         public ?string $group = null,
         public int $priority = 0,
     ) {
-        $this->middlewares = self::snapshot((array) $middlewares);
-        $this->tokens = self::snapshot($tokens);
-        $this->defaults = self::snapshot($defaults);
+        $this->middlewares = CallableInspector::snapshot((array) $middlewares);
+        $this->tokens = CallableInspector::snapshot($tokens);
+        $this->defaults = CallableInspector::snapshot($defaults);
         $this->methods = is_string($methods)
             ? (str_contains($methods, '|') ? explode('|', $methods) : [$methods])
-            : self::snapshot($methods);
-    }
-
-    /** Detach metadata slots without changing nested payload or object semantics. */
-    private static function snapshot(array $values): array
-    {
-        return array_map(static fn (mixed $value): mixed => $value, $values);
+            : CallableInspector::snapshot($methods);
     }
 }

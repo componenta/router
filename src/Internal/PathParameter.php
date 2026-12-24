@@ -54,7 +54,7 @@ final class PathParameter
         if (strspn($path, self::PATH_BYTES) !== strlen($path)) {
             throw new InvalidArgumentException('Generated route contains a literal character which must be percent-encoded.');
         }
-        for ($offset = 0; ($offset = strpos($path, '%', $offset)) !== false; $offset += 3) {
+        for ($start = 0; ($offset = strpos($path, '%', $start)) !== false; $start = $offset + 3) {
             if (strspn($path, self::HEX_BYTES, $offset + 1, 2) !== 2) {
                 throw new InvalidArgumentException('Generated route contains an invalid percent escape.');
             }

@@ -14,7 +14,11 @@ final class RouteRegex
         return '#\A(?:' . $expression . ')\z#' . $modifiers;
     }
 
-    /** Derive a known-valid expression for one required whole-segment parameter. */
+    /**
+     * Derive a known-valid expression for one required whole-segment parameter.
+     * @param array<string, string> $tokens
+     * @param list<string> $names
+     */
     public static function simpleExpression(string $path, array $tokens, array $names): ?string
     {
         if (count($names) !== 1) { return null; }
@@ -37,12 +41,19 @@ final class RouteRegex
         return self::anchored(preg_quote(substr($path, 0, $offset), '#') . '(?P<' . $name . '>' . $token . ')' . preg_quote($suffix, '#'));
     }
 
+    /**
+     * @param array<array-key, string|null>|null $matches
+     * @param-out array<array-key, string|null> $matches
+     */
     public static function match(string $regex, string $subject, ?array &$matches = null, bool $protectMark = false): bool
     {
         // Do not confuse an invalid expression or an exhausted PCRE limit with a miss.
-        $flags = PREG_UNMATCHED_AS_NULL | ($protectMark ? PREG_OFFSET_CAPTURE : 0);
         try {
-            $result = @preg_match($regex, $subject, $matches, $flags);
+            if ($protectMark) {
+                $result = @preg_match($regex, $subject, $offsets, PREG_UNMATCHED_AS_NULL | PREG_OFFSET_CAPTURE);
+            } else {
+                $result = @preg_match($regex, $subject, $matches, PREG_UNMATCHED_AS_NULL);
+            }
         } catch (\Throwable $error) {
             // A user-defined error handler can throw even for suppressed PCRE
             // warnings. Keep the same domain boundary without installing an
@@ -52,14 +63,27 @@ final class RouteRegex
         if ($result === false) {
             throw new RoutePatternException('Route expression failed: ' . preg_last_error_msg());
         }
-        if ($result === 1 && $protectMark) {
-            // Named captures carry offsets; PCRE's special MARK metadata is a string.
-            if (isset($matches['MARK']) && !is_array($matches['MARK'])) {
-                throw new RoutePatternException('PCRE MARK metadata conflicts with the route parameter "MARK".');
-            }
-            $matches = array_map(static fn (array $capture): mixed => $capture[0], $matches);
+        if ($protectMark) {
+            $matches = self::captureValues($offsets);
         }
         return $result === 1;
+    }
+
+    /**
+     * With offsets, captures are pairs while PCRE can also add a string under MARK.
+     * @param array<array-key, array{string|null, int}|string> $offsets
+     * @return array<array-key, string|null>
+     */
+    private static function captureValues(array $offsets): array
+    {
+        $values = [];
+        foreach ($offsets as $key => $capture) {
+            if (is_string($capture)) {
+                throw new RoutePatternException('PCRE MARK metadata conflicts with the route parameter "MARK".');
+            }
+            $values[$key] = $capture[0];
+        }
+        return $values;
     }
 
     public static function validate(string $regex): void

@@ -11,6 +11,7 @@ use Componenta\Http\Router\Internal\InlineConstraint;
 
 /**
  * Base class for bracket-based parameter syntaxes.
+ * @phpstan-type Parameter array{name: string, constraint: string|null, optional: bool, default: string|null}
  *
  * Provides common implementation for syntaxes that use paired delimiters
  * like {}, <>, []. Subclasses define the specific delimiters and parsing rules.
@@ -42,7 +43,7 @@ abstract class AbstractBracketSyntax implements SyntaxParserInterface
      * Parse parameter string content (between brackets).
      *
      * @param string $param Content between brackets
-     * @return array{name: string, constraint: string|null, optional: bool, default: string|null}
+     * @return Parameter
      */
     abstract protected function parseParam(string $param): array;
 
@@ -57,7 +58,7 @@ abstract class AbstractBracketSyntax implements SyntaxParserInterface
     /**
      * Check if parsed parameter is valid.
      *
-     * Valid parameter has non-empty name starting with letter or underscore.
+     * @param Parameter $parsed
      */
     protected function isValidParam(array $parsed): bool
     {
@@ -240,7 +241,7 @@ abstract class AbstractBracketSyntax implements SyntaxParserInterface
      * Walk through all valid parameters in pattern.
      *
      * @param string $pattern Route pattern
-     * @param callable(array): void $callback Callback receiving parsed parameter
+     * @param callable(Parameter): void $callback Callback receiving parsed parameter
      */
     protected function walkParams(string $pattern, callable $callback): void
     {
@@ -276,7 +277,7 @@ abstract class AbstractBracketSyntax implements SyntaxParserInterface
      * Transform pattern by applying callback to each parameter.
      *
      * @param string $pattern Route pattern
-     * @param callable(array, string): ?string $callback Returns replacement or null to skip
+     * @param callable(Parameter, string): ?string $callback Returns replacement or null to skip
      * @param bool $quoteStatic Whether to preg_quote static parts
      * @return string Transformed pattern
      */
@@ -326,6 +327,7 @@ abstract class AbstractBracketSyntax implements SyntaxParserInterface
      */
     protected function cleanSlashes(string $path): string
     {
-        return str_contains($path, '//') ? preg_replace('#/+#', '/', $path) : $path;
+        if (!str_contains($path, '//')) { return $path; }
+        return preg_replace('#/+#', '/', $path) ?? throw new InvalidArgumentException(preg_last_error_msg());
     }
 }

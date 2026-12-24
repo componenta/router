@@ -25,7 +25,7 @@ final readonly class RouteHandlerMiddleware implements MiddlewareInterface
     /** @var callable */
     private mixed $handler;
 
-    /** @param callable $handler */
+    /** @param callable|array{0: object|class-string, 1: non-empty-string} $handler */
     public function __construct(
         callable|array $handler,
         private CallableExecutorInterface $executor,

@@ -33,8 +33,8 @@ interface SyntaxParserInterface
      * @return array{
      *     parameters: array<string, string|null>,
      *     optionalParameters: array<string, string|null>,
-     *     tokens: array,
-     *     defaults: array
+     *     tokens: array<string, string>,
+     *     defaults: array<string, scalar|null>
      * }
      */
     public function parse(string $pattern): array;
@@ -50,7 +50,7 @@ interface SyntaxParserInterface
      * Convert a route pattern to a regular expression.
      *
      * @param string $pattern The route pattern
-     * @param array $tokens Parameter regex constraints
+     * @param array<string, string> $tokens Parameter regex constraints
      * @return string The compiled regex pattern
      */
     public function toRegex(string $pattern, array $tokens): string;

@@ -17,6 +17,12 @@ use InvalidArgumentException;
  */
 class SyntaxConverter implements SyntaxConverterInterface
 {
+    private const array BRACKETS = [
+        CurlySyntax::class => ['{', '}'],
+        SquareBracketSyntax::class => ['[', ']'],
+        AngleBracketSyntax::class => ['<', '>'],
+    ];
+
     public function __construct(public SyntaxParserInterface $syntax = new CompositeSyntax()) {}
 
     public function toColonSyntax(string $path): string
@@ -39,7 +45,7 @@ class SyntaxConverter implements SyntaxConverterInterface
 
     private static function isBuiltIn(SyntaxParserInterface $syntax): bool
     {
-        return in_array($syntax::class, [CurlySyntax::class, SquareBracketSyntax::class, AngleBracketSyntax::class, ColonSyntax::class], true);
+        return $syntax::class === ColonSyntax::class || isset(self::BRACKETS[$syntax::class]);
     }
 
     /**
@@ -51,23 +57,15 @@ class SyntaxConverter implements SyntaxConverterInterface
         if ($required === [] && $optional === []) { return $path; }
         $source = $this->syntax instanceof CompositeSyntax ? $this->syntax->detect($path) : $this->syntax;
         if ($source instanceof ColonSyntax) { return $path; }
-        if (self::isBuiltIn($source)) {
+        if (isset(self::BRACKETS[$source::class])) {
+            [$open, $close] = self::BRACKETS[$source::class];
             $replacements = [];
             foreach ([[$required, ''], [$optional, '?']] as [$names, $marker]) {
                 foreach ($names as $name) {
-                    $placeholder = match ($source::class) {
-                        CurlySyntax::class => '{' . $name . $marker . '}',
-                        SquareBracketSyntax::class => '[' . $marker . $name . ']',
-                        AngleBracketSyntax::class => '<' . $name . $marker . '>',
-                    };
+                    $placeholder = $open . ($open === '[' ? $marker . $name : $name . $marker) . $close;
                     $replacements[$placeholder] = $this->replaceParameter($placeholder, $name, ':' . $name . $marker);
                 }
             }
-            [$open, $close] = match ($source::class) {
-                CurlySyntax::class => ['{', '}'],
-                SquareBracketSyntax::class => ['[', ']'],
-                AngleBracketSyntax::class => ['<', '>'],
-            };
             // The source parser may have skipped an invalid literal bracket
             // pair containing text that looks like a real placeholder.
             $result = '';
@@ -99,6 +97,6 @@ class SyntaxConverter implements SyntaxConverterInterface
         return preg_replace([
             '#\{' . $q . '\?}#', '#\{' . $q . '}#', '#<' . $q . '\?>#', '#<' . $q . '>#',
             '#:' . $q . '\?(?=/|$)#', '#:' . $q . '(?=/|$)#', '#\[\?' . $q . ']#', '#\[' . $q . ']#',
-        ], $replacement, $path);
+        ], $replacement, $path) ?? throw new InvalidArgumentException(preg_last_error_msg());
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Http\Router;
 
 use Componenta\Http\HttpMethod;
+use Componenta\Reflection\CallableInspector;
 use LogicException;
 
 /**
@@ -13,8 +14,11 @@ use LogicException;
 final class RouteBuilder
 {
     private mixed $handler = null;
+    /** @var list<string> */
     private array $methods = [];
+    /** @var array<string, string> */
     private array $tokens = [];
+    /** @var array<string, mixed> */
     private array $defaults = [];
     private ?string $group = null;
 
@@ -65,7 +69,7 @@ final class RouteBuilder
 
     public function handler(mixed $handler): self
     {
-        $this->handler = is_array($handler) ? self::snapshot($handler) : $handler;
+        $this->handler = is_array($handler) ? CallableInspector::snapshot($handler) : $handler;
         return $this;
     }
 
@@ -83,9 +87,10 @@ final class RouteBuilder
         return $this;
     }
 
+    /** @param array<string, string> $tokens */
     public function tokens(array $tokens): self
     {
-        $this->tokens = array_merge($this->tokens, self::snapshot($tokens));
+        $this->tokens = array_merge($this->tokens, CallableInspector::snapshot($tokens));
         return $this;
     }
 
@@ -95,16 +100,11 @@ final class RouteBuilder
         return $this;
     }
 
+    /** @param array<string, mixed> $defaults */
     public function defaults(array $defaults): self
     {
-        $this->defaults = array_merge($this->defaults, self::snapshot($defaults));
+        $this->defaults = array_merge($this->defaults, CallableInspector::snapshot($defaults));
         return $this;
-    }
-
-    /** Detach caller-owned slots without validating or deep-copying their values. */
-    private static function snapshot(array $values): array
-    {
-        return array_map(static fn (mixed $value): mixed => $value, $values);
     }
 
     public function group(string $name): self

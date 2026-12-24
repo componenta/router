@@ -15,6 +15,7 @@ use Componenta\Http\Router\Internal\RouteDefinition;
  */
 final readonly class Compiler implements CompilerInterface
 {
+    /** @var array<string, string> */
     private array $defaultTokens;
     public SyntaxParserInterface $syntax;
 
@@ -33,6 +34,10 @@ final readonly class Compiler implements CompilerInterface
         );
     }
 
+    /**
+     * @param array<string, string> $tokens
+     * @param array<string, mixed> $defaults
+     */
     public function compile(string $pattern, array $tokens = [], array $defaults = []): RouteCompileResult
     {
         $syntax = $this->syntax instanceof CompositeSyntax ? $this->syntax->detect($pattern) : $this->syntax;

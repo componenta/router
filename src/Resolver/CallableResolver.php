@@ -27,13 +27,14 @@ final class CallableResolver
 
     public function resolve(mixed $callable): callable
     {
-        $method = array_find(
-            self::METHODS_MAP,
-            static fn($method, $interface) => is_subclass_of($callable, $interface),
-        );
+        if (is_object($callable) || is_string($callable)) {
+            foreach (self::METHODS_MAP as $interface => $method) {
+                if (is_subclass_of($callable, $interface)) {
+                    return $this->resolver->resolve([$callable, $method]);
+                }
+            }
+        }
 
-        return $method === null
-            ? $this->resolver->resolve($callable)
-            : $this->resolver->resolve([$callable, $method]);
+        return $this->resolver->resolve($callable);
     }
 }

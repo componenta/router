@@ -11,17 +11,15 @@ use Componenta\Http\Router\Contract\CompilerInterface;
 use Componenta\Http\Router\Contract\GeneratorInterface;
 use Componenta\Http\Router\Contract\MatcherInterface;
 use Componenta\Http\Router\Contract\RouteCollectorInterface;
+use Componenta\Http\Router\Contract\SyntaxParserInterface;
 use Componenta\Http\Router\Exception\UnsupportedRouteCacheException;
 use Componenta\Http\HttpMethod;
 use Componenta\Http\Router\Internal\RouteRegex;
 use Componenta\Http\Router\Internal\PreparedMap;
+use Componenta\Http\Router\Internal\RouteMatchIndex;
 use Componenta\Http\Router\Internal\SourceRouteIndex;
 use Componenta\Http\Router\Routes;
-use Componenta\Http\Router\Syntax\AngleBracketSyntax;
-use Componenta\Http\Router\Syntax\ColonSyntax;
 use Componenta\Http\Router\Syntax\CompositeSyntax;
-use Componenta\Http\Router\Syntax\CurlySyntax;
-use Componenta\Http\Router\Syntax\SquareBracketSyntax;
 use Componenta\Stdlib\Exception\FileWriteCleanupException;
 use Componenta\Stdlib\Exception\FileWriteExceptionInterface;
 use Componenta\Stdlib\FileWriteOptions;
@@ -36,6 +34,10 @@ use Componenta\VarExport\ScalarExporter;
  *
  * Retains original route syntax and individual expressions. The source and
  * prepared collections execute the same ordered index.
+ *
+ * @phpstan-import-type RouteData from PreparedMap
+ * @phpstan-import-type Payload from PreparedMap
+ * @phpstan-import-type IndexData from RouteMatchIndex
  */
 final class RouteCacheGenerator
 {
@@ -65,7 +67,7 @@ final class RouteCacheGenerator
      * Separates static and dynamic routes, chooses optimal storage strategy.
      *
      * @param RouteCollectorInterface $routes Routes to compile
-     * @return array{version: int, fingerprint: string, staticRoutes?: array, routeData?: array, dynamicIndex?: array, methodAliases?: array, defaultTokens?: array, generationSyntax?: class-string, compilerSyntax?: class-string, explicitGenerationSyntax?: bool}
+     * @return Payload
      */
     public function compile(RouteCollectorInterface $routes): array
     {
@@ -84,10 +86,8 @@ final class RouteCacheGenerator
         $explicitSyntax = ($routes instanceof Routes || $routes instanceof CompiledRoutes) ? $routes->syntax : null;
         $syntax = $explicitSyntax ?? $this->compiler->syntax;
         foreach (['generation' => $syntax, 'compiler' => $this->compiler->syntax] as $role => $parser) {
-            if (!in_array($parser::class, [
-                CompositeSyntax::class, CurlySyntax::class, SquareBracketSyntax::class,
-                AngleBracketSyntax::class, ColonSyntax::class,
-            ], true) || ($parser instanceof CompositeSyntax && $parser != new CompositeSyntax())) {
+            if (!in_array($parser::class, PreparedMap::SYNTAXES, true)
+                || ($parser instanceof CompositeSyntax && $parser != new CompositeSyntax())) {
                 throw new UnsupportedRouteCacheException(sprintf('Route %s syntax cannot be preserved in a cache; use the original route source.', $role));
             }
         }
@@ -112,37 +112,27 @@ final class RouteCacheGenerator
                 'path' => $route->path,
                 'handler' => $route->handler->value,
             ];
-            if ($route->tokens !== [] || $route->defaults !== []) {
-                $data['record'] = array_filter(
-                    ['tokens' => $route->tokens, 'defaults' => $route->defaults],
-                    static fn (array $values): bool => $values !== [],
-                );
-            }
+            $record = [];
+            if ($route->tokens !== []) { $record['tokens'] = $route->tokens; }
+            if ($route->defaults !== []) { $record['defaults'] = $route->defaults; }
+            if ($record !== []) { $data['record'] = $record; }
 
             $parameterNames = $compiled->parameterNames();
-            $optional = [
-                'methods' => $route->methods === [HttpMethod::GET] ? null : $route->methods,
-                'middlewares' => $route->middlewares?->toArray() ?: null,
-                'tokens' => array_diff_assoc($compiled->tokens, $defaultTokens) ?: null,
-                'defaults' => $compiled->defaults ?: null,
-                'paramNames' => $parameterNames ?: null,
-                'regex' => $compiled->hasParameters() ? RouteRegex::anchored($compiled->regex) : null,
-                'optionalParams' => $compiled->optionalParameters ?: null,
-                'group' => $route->group,
-            ];
-
-            foreach ($optional as $key => $value) {
-                if ($value !== null) {
-                    $data[$key] = $value;
-                }
-            }
-
+            $tokens = array_diff_assoc($compiled->tokens, $defaultTokens);
+            if ($route->methods !== [HttpMethod::GET]) { $data['methods'] = $route->methods; }
+            if ($route->middlewares !== null) { $data['middlewares'] = $route->middlewares->toArray(); }
+            if ($tokens !== []) { $data['tokens'] = $tokens; }
+            if ($compiled->defaults !== []) { $data['defaults'] = $compiled->defaults; }
+            if ($parameterNames !== []) { $data['paramNames'] = $parameterNames; }
+            if ($compiled->hasParameters()) { $data['regex'] = RouteRegex::anchored($compiled->regex); }
+            if ($compiled->optionalParameters !== []) { $data['optionalParams'] = $compiled->optionalParameters; }
+            if ($route->group !== null) { $data['group'] = $route->group; }
             $routeData[$route->name] = $data;
-
         }
 
         return $this->compactCache(
-            $index->export() + ['routeData' => $routeData],
+            $index->export(),
+            $routeData,
             $defaultTokens,
             $syntax::class,
             $this->compiler->syntax::class,
@@ -151,20 +141,26 @@ final class RouteCacheGenerator
     }
 
     /**
-     * @param array<string, array> $cache
+     * @param IndexData $index
+     * @param array<array-key, RouteData> $routeData
      * @param array<string, string> $defaultTokens
-     * @param class-string $generationSyntax
-     * @param class-string $compilerSyntax
-     * @return array<string, array|int|string|bool>
+     * @param class-string<SyntaxParserInterface> $generationSyntax
+     * @param class-string<SyntaxParserInterface> $compilerSyntax
+     * @return Payload
      */
-    private function compactCache(array $cache, array $defaultTokens, string $generationSyntax, string $compilerSyntax, bool $explicitGenerationSyntax): array
-    {
-        $cache = array_filter(
-            $cache,
-            static fn (array $section): bool => $section !== [],
-        );
-
-        $cache = ['version' => self::CACHE_VERSION, ...$cache];
+    private function compactCache(
+        array $index,
+        array $routeData,
+        array $defaultTokens,
+        string $generationSyntax,
+        string $compilerSyntax,
+        bool $explicitGenerationSyntax,
+    ): array {
+        $cache = ['version' => self::CACHE_VERSION];
+        if ($index['staticRoutes'] !== []) { $cache['staticRoutes'] = $index['staticRoutes']; }
+        if ($index['dynamicIndex'] !== []) { $cache['dynamicIndex'] = $index['dynamicIndex']; }
+        if ($index['methodAliases'] !== []) { $cache['methodAliases'] = $index['methodAliases']; }
+        if ($routeData !== []) { $cache['routeData'] = $routeData; }
         if ($explicitGenerationSyntax) {
             $cache['explicitGenerationSyntax'] = true;
         }
@@ -181,11 +177,12 @@ final class RouteCacheGenerator
             $cache['defaultTokens'] = $defaultTokens;
         }
 
-        $sealed = PreparedMap::seal($cache);
-        if ($sealed['fingerprint'] === null) {
+        $fingerprint = PreparedMap::fingerprint($cache);
+        if ($fingerprint === null) {
             throw new UnsupportedRouteCacheException('Route cache cannot preserve referenced array slots; use the original route source.');
         }
-        return $sealed;
+        $cache['fingerprint'] = $fingerprint;
+        return $cache;
     }
 
     /**

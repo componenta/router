@@ -41,6 +41,7 @@ final class Routes implements RouteCollectorInterface, MatcherInterface, Generat
         // them, including their parent links, rather than sharing the registry.
         $original = $this->groups;
         $this->groups = new GroupCollector();
+        /** @var \SplObjectStorage<RouteGroup, RouteGroup> $copied */
         $copied = new \SplObjectStorage();
         foreach ($original as $group) {
             $this->groups->add($this->copyGroup($group, $copied));
@@ -110,7 +111,7 @@ final class Routes implements RouteCollectorInterface, MatcherInterface, Generat
      *
      * @param string $name Group name (used as route name prefix)
      * @param string $prefix Path prefix for all routes in the group
-     * @param MiddlewareGroup|array|string $middleware Middleware applied to all routes
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middleware Middleware applied to all routes
      * @param array<string, string> $tokens Parameter patterns for routes
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -153,6 +154,7 @@ final class Routes implements RouteCollectorInterface, MatcherInterface, Generat
         return (new SourceRouteIndex($routes, $this->compiler))->match($uri, $method);
     }
 
+    /** @param array<string, mixed> $parameters */
     public function generate(RouteCollectorInterface $routes, string $name, array $parameters = []): string
     {
         if ($routes !== $this && $routes instanceof GeneratorInterface) {

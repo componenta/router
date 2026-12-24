@@ -15,13 +15,13 @@ final readonly class RouteRecord
 {
     public string $path;
 
-    /** @var list<string> */
+    /** @var non-empty-list<string> */
     public array $methods;
 
     /** @var array<string, string> */
     public array $tokens;
 
-    /** @var array<string, mixed> */
+    /** @var array<string, scalar|null> */
     public array $defaults;
 
     public ?MiddlewareGroup $middlewares;
@@ -29,7 +29,8 @@ final readonly class RouteRecord
     public RouteHandler $handler;
 
     /**
-     * @param list<string>|null $methods HTTP method tokens (case-sensitive)
+     * @param array<array-key, string>|null $methods HTTP method tokens (case-sensitive)
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -66,6 +67,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -81,6 +83,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -96,6 +99,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -111,6 +115,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -126,6 +131,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -141,6 +147,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -156,6 +163,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -171,6 +179,7 @@ final readonly class RouteRecord
     }
 
     /**
+     * @param MiddlewareGroup|array<array-key, mixed>|string $middlewares
      * @param array<string, string> $tokens Parameter patterns
      * @param array<string, mixed> $defaults Default parameter values
      */
@@ -207,6 +216,7 @@ final readonly class RouteRecord
         );
     }
 
+    /** @param MiddlewareGroup|array<array-key, mixed>|string $middlewares */
     public function withMiddlewares(MiddlewareGroup|array|string $middlewares): self
     {
         return new self(
@@ -221,6 +231,7 @@ final readonly class RouteRecord
         );
     }
 
+    /** @param array<string, string> $tokens */
     public function withTokens(array $tokens): self
     {
         return new self(
@@ -235,6 +246,7 @@ final readonly class RouteRecord
         );
     }
 
+    /** @param array<string, mixed> $defaults */
     public function withDefaults(array $defaults): self
     {
         return new self(
@@ -263,6 +275,7 @@ final readonly class RouteRecord
         );
     }
 
+    /** @param array<array-key, string> $methods */
     public function withMethods(array $methods): self
     {
         return new self(
@@ -305,6 +318,10 @@ final readonly class RouteRecord
         );
     }
 
+    /**
+     * @return array{name: string, path: string, handler: mixed, methods: non-empty-list<string>,
+     *     middlewares: list<mixed>, tokens: array<string, string>, defaults: array<string, scalar|null>, group: string|null}
+     */
     public function toArray(): array
     {
         return [
@@ -319,7 +336,12 @@ final readonly class RouteRecord
         ];
     }
 
-    /** Restore the raw handler value emitted by toArray(), not an existing wrapper. */
+    /**
+     * Restore the raw handler value emitted by toArray().
+     * @param array{name: string, path: string, handler: mixed, methods?: array<array-key, string>|null,
+     *     middlewares?: MiddlewareGroup|array<array-key, mixed>|string|null, tokens?: array<string, string>|null,
+     *     defaults?: array<string, mixed>|null, group?: string|null, ...} $data
+     */
     public static function fromArray(array $data): self
     {
         return new self(
@@ -334,6 +356,7 @@ final readonly class RouteRecord
         );
     }
 
+    /** @param MiddlewareGroup|array<array-key, mixed>|string $middlewares */
     private static function normalizeMiddlewares(MiddlewareGroup|array|string $middlewares): ?MiddlewareGroup
     {
         if ($middlewares instanceof MiddlewareGroup) {

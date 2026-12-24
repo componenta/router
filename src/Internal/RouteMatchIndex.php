@@ -8,15 +8,20 @@ use Componenta\Http\Router\Exception\MethodNotAllowedException;
 use Componenta\Http\Router\Exception\RouteNotFoundException;
 use Componenta\Http\HttpMethod;
 
-/** @internal Shared lookup algorithm for source and prepared definitions. */
+/**
+ * @internal Shared lookup algorithm for source and prepared definitions.
+ * @phpstan-type StaticRoutes array<array-key, array<string, string>>
+ * @phpstan-type DynamicIndex array<array-key, array<string, list<int>>>
+ * @phpstan-type IndexData array{staticRoutes: StaticRoutes, dynamicIndex: DynamicIndex, methodAliases: array<array-key, string>}
+ */
 final readonly class RouteMatchIndex
 {
-    /** @var array<string, int> */
+    /** @var array<array-key, int> */
     private array $maxPrefixLengths;
 
     /**
-     * @param array<string, array<string, string>> $static
-     * @param array<string, array<string, list<int>>> $dynamic
+     * @param StaticRoutes $static
+     * @param DynamicIndex $dynamic
      * @param array<int, string> $names
      * @param array<int, string> $regexes
      * @param array<int, true> $protectMark
@@ -31,6 +36,10 @@ final readonly class RouteMatchIndex
         $this->maxPrefixLengths = array_map(RoutePrefix::maxPrefixLength(...), $dynamic);
     }
 
+    /**
+     * @param array<array-key, string|null>|null $matches
+     * @param-out array<array-key, string|null> $matches
+     */
     public function find(string $uri, string $method, ?array &$matches): string
     {
         HttpMethod::assertValid($method);
@@ -67,7 +76,7 @@ final readonly class RouteMatchIndex
         throw new RouteNotFoundException($uri, $method);
     }
 
-    /** @return array{staticRoutes: array, dynamicIndex: array, methodAliases: array} */
+    /** @return IndexData */
     public function export(): array
     {
         $aliases = RouteMethodGroups::aliases($this->dynamic);

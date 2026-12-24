@@ -23,11 +23,7 @@ use Componenta\Http\Router\Internal\PreparedMap;
 use Componenta\Http\Router\Internal\RouteMethodGroups;
 use Componenta\Http\Router\Internal\RouteParameters;
 use Componenta\Http\Router\Internal\SourceRouteIndex;
-use Componenta\Http\Router\Syntax\ColonSyntax;
-use Componenta\Http\Router\Syntax\AngleBracketSyntax;
 use Componenta\Http\Router\Syntax\CompositeSyntax;
-use Componenta\Http\Router\Syntax\CurlySyntax;
-use Componenta\Http\Router\Syntax\SquareBracketSyntax;
 use Generator;
 
 /**
@@ -39,6 +35,9 @@ use Generator;
  * - Cached RouteRecord instances for public access
  * - Pre-compiled regex patterns in cache
  * - Retains source syntax for URL generation
+ *
+ * @phpstan-import-type RouteData from PreparedMap
+ * @phpstan-import-type Payload from PreparedMap
  */
 final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface, GeneratorInterface
 {
@@ -50,7 +49,10 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
     /** @var array<array-key, RouteRecord> */
     private array $records = [];
 
-    /** @param array<string, string> $defaultTokens */
+    /**
+     * @param array<string, string> $defaultTokens
+     * @param array<array-key, RouteData> $routeData
+     */
     private function __construct(
         private readonly RouteMatchIndex $index,
         private readonly array $defaultTokens,
@@ -64,6 +66,7 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
         $this->sourceSyntax = $this->syntax ?? $this->compiler->syntax;
     }
 
+    /** @param array<string, mixed> $parameters */
     private function matchResult(string $name, array $parameters): MatchResult
     {
         $route = $this->records[$name] ?? $this->getRoute($name);
@@ -80,33 +83,25 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
         return self::fromArray(self::readCache($cacheFile) ?? throw new \RuntimeException('Cannot read route cache: ' . $cacheFile));
     }
 
+    /** @param array<array-key, mixed> $data */
     public static function fromArray(array $data): self
     {
         return self::tryFromArray($data) ?? throw new \InvalidArgumentException('Invalid or incompatible route cache; rebuild from the original source.');
     }
 
+    /** @param Payload $data */
     private static function hydrate(array $data, RouteMatchIndex $index): self
     {
+        $generationSyntax = $data['generationSyntax'] ?? CompositeSyntax::class;
+        $compilerSyntax = $data['compilerSyntax'] ?? CompositeSyntax::class;
         return new self(
             $index,
             $data['defaultTokens'] ?? CompilerInterface::DEFAULT_PATTERNS,
             $data['routeData'] ?? [],
-            self::syntaxFromCache(array_key_exists('generationSyntax', $data) ? $data['generationSyntax'] : CompositeSyntax::class),
-            self::syntaxFromCache(array_key_exists('compilerSyntax', $data) ? $data['compilerSyntax'] : CompositeSyntax::class),
+            new $generationSyntax(),
+            new $compilerSyntax(),
             $data['explicitGenerationSyntax'] ?? false,
         );
-    }
-
-    private static function syntaxFromCache(mixed $syntax): SyntaxParserInterface
-    {
-        return match ($syntax) {
-            CompositeSyntax::class => new CompositeSyntax(),
-            CurlySyntax::class => new CurlySyntax(),
-            SquareBracketSyntax::class => new SquareBracketSyntax(),
-            AngleBracketSyntax::class => new AngleBracketSyntax(),
-            ColonSyntax::class => new ColonSyntax(),
-            default => throw new \InvalidArgumentException('Unknown route cache syntax.'),
-        };
     }
 
     /** Invalid or missing generated data leaves runtime resolution to the source. */
@@ -115,7 +110,10 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
         return self::tryFromArray(self::readCache($file));
     }
 
-    /** Read a trusted standalone deployment artifact, never user input. */
+    /**
+     * Read a trusted standalone deployment artifact, never user input.
+     * @return array<array-key, mixed>|null
+     */
     private static function readCache(string $file): ?array
     {
         set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
@@ -156,7 +154,9 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
             throw new \ErrorException($message, 0, $severity, $file, $line);
         });
         try {
-            return self::fromCacheData($data);
+            if (!is_array($data)) { return null; }
+            $index = self::readIndex($data);
+            return $index ? self::hydrate($data, $index) : null;
         } catch (\Throwable) {
             return null;
         } finally {
@@ -164,58 +164,47 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
         }
     }
 
-    private static function fromCacheData(mixed $data): ?self
+    /**
+     * Validate the entries and reconstruct their lookup tables in the same pass.
+     *
+     * @param array<array-key, mixed> $data
+     * @phpstan-assert-if-true Payload $data
+     */
+    private static function readIndex(array $data): ?RouteMatchIndex
     {
-        if (!is_array($data) || ($data['version'] ?? null) !== RouteCacheGenerator::CACHE_VERSION || !PreparedMap::valid($data)) { return null; }
+        if (($data['version'] ?? null) !== RouteCacheGenerator::CACHE_VERSION || !PreparedMap::valid($data)) { return null; }
         if (array_diff(array_keys($data), ['version','fingerprint','staticRoutes','dynamicIndex','methodAliases','defaultTokens','routeData','compilerSyntax','generationSyntax','explicitGenerationSyntax']) !== []) { return null; }
         if (array_key_exists('explicitGenerationSyntax', $data) && !is_bool($data['explicitGenerationSyntax'])) { return null; }
-        foreach (['staticRoutes', 'dynamicIndex', 'methodAliases', 'defaultTokens', 'routeData'] as $key) {
+        $compilerSyntax = array_key_exists('compilerSyntax', $data) ? $data['compilerSyntax'] : CompositeSyntax::class;
+        if (!in_array($compilerSyntax, PreparedMap::SYNTAXES, true)) { return null; }
+        if (array_key_exists('generationSyntax', $data) && !in_array($data['generationSyntax'], PreparedMap::SYNTAXES, true)) { return null; }
+        foreach (['staticRoutes', 'dynamicIndex', 'methodAliases'] as $key) {
             if (array_key_exists($key, $data) && !is_array($data[$key])) { return null; }
         }
 
         $validated = [];
         $contextSyntax = null;
-        if (!self::isTokenShape($data['defaultTokens'] ?? []) || !self::areIndependentPatterns($data['defaultTokens'] ?? [], $validated)) { return null; }
+        $defaultTokens = CompilerInterface::DEFAULT_PATTERNS;
+        if (array_key_exists('defaultTokens', $data)) {
+            $defaultTokens = $data['defaultTokens'];
+            if (!self::isTokenShape($defaultTokens) || !self::areIndependentPatterns($defaultTokens, $validated)) { return null; }
+        }
         $expectedStatic = $expectedDynamic = $names = $regexes = $protectMark = [];
-        $standardSyntax = ($data['compilerSyntax'] ?? CompositeSyntax::class) === CompositeSyntax::class;
-        $defaultTokens = $data['defaultTokens'] ?? CompilerInterface::DEFAULT_PATTERNS;
-        $records = $data['routeData'] ?? [];
+        $standardSyntax = $compilerSyntax === CompositeSyntax::class;
+        $records = array_key_exists('routeData', $data) ? $data['routeData'] : [];
+        if (!is_array($records)) { return null; }
         foreach ($records as $name => $route) {
-            if (!is_array($route) || !is_string($route['path'] ?? null) || !array_key_exists('handler', $route)
-                || array_diff(array_keys($route), ['path','handler','record','methods','middlewares','tokens','defaults','paramNames','optionalParams','group','regex']) !== []) { return null; }
-            $raw = $route['record'] ?? [];
-            if (!is_array($raw) || array_diff(array_keys($raw), ['tokens','defaults']) !== []) { return null; }
-            foreach (['methods','middlewares','tokens','defaults','paramNames','optionalParams','record'] as $key) {
-                if (array_key_exists($key, $route) && !is_array($route[$key])) { return null; }
-            }
-            foreach (['tokens','defaults'] as $key) {
-                if (array_key_exists($key, $raw) && !is_array($raw[$key])) { return null; }
-            }
-            if (!self::isTokenShape($route['tokens'] ?? []) || !self::isTokenShape($route['optionalParams'] ?? [], true)) { return null; }
-            $paramNames = $route['paramNames'] ?? [];
-            if (!array_is_list($paramNames)) { return null; }
-            foreach ($paramNames as $paramName) {
-                if (!is_string($paramName) || $paramName === '') { return null; }
-            }
-            if (count(array_unique($paramNames)) !== count($paramNames)) { return null; }
-            foreach ($route['defaults'] ?? [] as $paramName => $value) {
-                if (!is_string($paramName) || $paramName === '' || (!is_scalar($value) && $value !== null)) { return null; }
-            }
-            // Validate shared definition fields without constructing every
-            // handler wrapper, middleware group and public RouteRecord.
+            if (!self::validRoute($route, $validated)) { return null; }
             RouteDefinition::validateName((string) $name);
             $path = $route['path'];
             $methods = $route['methods'] ?? [HttpMethod::GET];
-            if (RouteDefinition::normalizePath($path) !== $path || RouteDefinition::normalizeMethods($methods) !== $methods
-                || !array_is_list($route['middlewares'] ?? []) || (isset($route['group']) && !is_string($route['group']))) { return null; }
-            RouteDefinition::tokens($raw['tokens'] ?? [], $validated);
-            RouteDefinition::defaults($raw['defaults'] ?? []);
+            $paramNames = $route['paramNames'] ?? [];
             if (!self::areIndependentPatterns($route['tokens'] ?? [], $validated) || !self::areIndependentPatterns($route['optionalParams'] ?? [], $validated)) {
                 // Check contextual inline metadata without probing the route on an
                 // empty subject again: that probe can exhaust runtime PCRE limits.
-                $contextSyntax ??= self::syntaxFromCache($data['compilerSyntax'] ?? CompositeSyntax::class);
+                $contextSyntax ??= new $compilerSyntax();
                 $parsed = $contextSyntax->parse($path);
-                $effectiveTokens = array_merge($defaultTokens, $parsed['tokens'], $raw['tokens'] ?? []);
+                $effectiveTokens = array_merge($defaultTokens, $parsed['tokens'], $route['record']['tokens'] ?? []);
                 if (array_diff_assoc($effectiveTokens, $defaultTokens) !== ($route['tokens'] ?? [])
                     || $parsed['optionalParameters'] !== ($route['optionalParams'] ?? [])
                     || array_keys($parsed['parameters'] + $parsed['optionalParameters']) !== $paramNames) { return null; }
@@ -253,25 +242,80 @@ final class CompiledRoutes implements RouteCollectorInterface, MatcherInterface,
                 }
             }
         }
-        if (($data['staticRoutes'] ?? []) !== $expectedStatic) { return null; }
+        $static = $data['staticRoutes'] ?? [];
+        $index = $data['dynamicIndex'] ?? [];
+        if ($static !== $expectedStatic) { return null; }
         $aliases = RouteMethodGroups::aliases($expectedDynamic);
-        if (($data['methodAliases'] ?? []) !== $aliases || ($data['dynamicIndex'] ?? []) !== array_diff_key($expectedDynamic, $aliases)) { return null; }
+        if (($data['methodAliases'] ?? []) !== $aliases || $index !== array_diff_key($expectedDynamic, $aliases)) { return null; }
 
         $dynamic = [];
         foreach ($expectedDynamic as $method => $buckets) {
-            $dynamic[$method] = $data['dynamicIndex'][$aliases[$method] ?? $method];
+            $dynamic[$method] = $index[$aliases[$method] ?? $method];
         }
-        return self::hydrate($data, new RouteMatchIndex($data['staticRoutes'] ?? [], $dynamic, $names, $regexes, $protectMark));
+        return new RouteMatchIndex($static, $dynamic, $names, $regexes, $protectMark);
     }
 
-    private static function isTokenShape(array $tokens, bool $nullable = false): bool
+    /**
+     * Check definition fields without constructing handler wrappers, groups or RouteRecords.
+     *
+     * @param array<array-key, true> $validated
+     * @phpstan-assert-if-true RouteData $route
+     */
+    private static function validRoute(mixed $route, array &$validated): bool
     {
+        if (!is_array($route) || !is_string($route['path'] ?? null) || !array_key_exists('handler', $route)
+            || array_diff(array_keys($route), ['path','handler','record','methods','middlewares','tokens','defaults','paramNames','optionalParams','group','regex']) !== []) { return false; }
+        if (RouteDefinition::normalizePath($route['path']) !== $route['path']
+            || (isset($route['group']) && !is_string($route['group']))
+            || (array_key_exists('regex', $route) && !is_string($route['regex']))) { return false; }
+
+        if (array_key_exists('methods', $route)
+            && (!is_array($route['methods']) || RouteDefinition::normalizeMethods($route['methods']) !== $route['methods'])) { return false; }
+        if (array_key_exists('middlewares', $route)
+            && (!is_array($route['middlewares']) || !array_is_list($route['middlewares']))) { return false; }
+        if (array_key_exists('paramNames', $route)) {
+            $names = $route['paramNames'];
+            if (!is_array($names) || !array_is_list($names)) { return false; }
+            foreach ($names as $name) {
+                if (!is_string($name) || $name === '') { return false; }
+            }
+            if (count(array_unique($names)) !== count($names)) { return false; }
+        }
+        if (array_key_exists('tokens', $route) && !self::isTokenShape($route['tokens'])) { return false; }
+        if (array_key_exists('optionalParams', $route) && !self::isTokenShape($route['optionalParams'], true)) { return false; }
+        if (array_key_exists('defaults', $route)) {
+            if (!is_array($route['defaults'])) { return false; }
+            RouteDefinition::defaults($route['defaults']);
+        }
+        if (array_key_exists('record', $route)) {
+            $raw = $route['record'];
+            if (!is_array($raw) || array_diff(array_keys($raw), ['tokens','defaults']) !== []) { return false; }
+            if (array_key_exists('tokens', $raw)) {
+                if (!is_array($raw['tokens'])) { return false; }
+                RouteDefinition::tokens($raw['tokens'], $validated);
+            }
+            if (array_key_exists('defaults', $raw)) {
+                if (!is_array($raw['defaults'])) { return false; }
+                RouteDefinition::defaults($raw['defaults']);
+            }
+        }
+        return true;
+    }
+
+    /** @phpstan-assert-if-true ($nullable is true ? array<string, string|null> : array<string, string>) $tokens */
+    private static function isTokenShape(mixed $tokens, bool $nullable = false): bool
+    {
+        if (!is_array($tokens)) { return false; }
         foreach ($tokens as $name => $pattern) {
             if (!is_string($name) || $name === '' || (!is_string($pattern) && !($nullable && $pattern === null))) { return false; }
         }
         return true;
     }
 
+    /**
+     * @param array<string, string|null> $tokens
+     * @param array<array-key, true> $validated
+     */
     private static function areIndependentPatterns(array $tokens, array &$validated): bool
     {
         foreach ($tokens as $pattern) {

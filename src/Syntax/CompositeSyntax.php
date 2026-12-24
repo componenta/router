@@ -73,7 +73,10 @@ final readonly class CompositeSyntax implements SyntaxParserInterface
         return $this->fallback;
     }
 
-    /** Ignore syntax markers that occur inside another placeholder's PCRE. */
+    /**
+     * Ignore syntax markers that occur inside another placeholder's PCRE.
+     * @return array<class-string<SyntaxParserInterface>, true>
+     */
     private static function outerSyntaxes(string $pattern): array
     {
         $outer = [];
@@ -89,6 +92,7 @@ final readonly class CompositeSyntax implements SyntaxParserInterface
                 '{' => [CurlySyntax::class, '}'],
                 '[' => [SquareBracketSyntax::class, ']'],
                 '<' => [AngleBracketSyntax::class, '>'],
+                default => throw new \LogicException('Unknown route parameter delimiter.'),
             };
             $outer[$class] = true;
             $end = InlineConstraint::bracketEnd($pattern, $start, $close);

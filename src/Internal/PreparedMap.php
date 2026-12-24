@@ -4,16 +4,48 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Internal;
 
+use Componenta\Http\Router\Contract\SyntaxParserInterface;
+use Componenta\Http\Router\Syntax\AngleBracketSyntax;
+use Componenta\Http\Router\Syntax\ColonSyntax;
+use Componenta\Http\Router\Syntax\CompositeSyntax;
+use Componenta\Http\Router\Syntax\CurlySyntax;
+use Componenta\Http\Router\Syntax\SquareBracketSyntax;
 use ReflectionReference;
 use UnitEnum;
 
-/** @internal Integrity of trusted deployment data, not an authentication signature. */
+/**
+ * @internal Consistency check for trusted deployment data.
+ *
+ * @phpstan-import-type StaticRoutes from RouteMatchIndex
+ * @phpstan-import-type DynamicIndex from RouteMatchIndex
+ * @phpstan-type RouteData array{
+ *     path: string, handler: mixed, methods?: list<string>, middlewares?: list<mixed>, group?: string|null,
+ *     record?: array{tokens?: array<string, string>, defaults?: array<string, scalar|null>},
+ *     tokens?: array<string, string>, defaults?: array<string, mixed>,
+ *     paramNames?: list<string>, optionalParams?: array<string, string|null>, regex?: string
+ * }
+ * @phpstan-type Payload array{
+ *     version: int, fingerprint: string, routeData?: array<array-key, RouteData>,
+ *     staticRoutes?: StaticRoutes, dynamicIndex?: DynamicIndex, methodAliases?: array<array-key, string>,
+ *     defaultTokens?: array<string, string>, compilerSyntax?: class-string<SyntaxParserInterface>,
+ *     generationSyntax?: class-string<SyntaxParserInterface>, explicitGenerationSyntax?: bool
+ * }
+ */
 final class PreparedMap
 {
+    public const array SYNTAXES = [
+        CompositeSyntax::class, CurlySyntax::class, SquareBracketSyntax::class,
+        AngleBracketSyntax::class, ColonSyntax::class,
+    ];
+
     private const int FLOATS = 1;
     private const int OPAQUE = 2;
     private const int REFERENCED = 4;
 
+    /**
+     * @param array<array-key, mixed> $map
+     * @return array{fingerprint: string|null, ...}
+     */
     public static function seal(array $map): array
     {
         unset($map['fingerprint']);
@@ -21,6 +53,7 @@ final class PreparedMap
         return $map;
     }
 
+    /** @param array<array-key, mixed> $map */
     public static function valid(array $map): bool
     {
         $fingerprint = $map['fingerprint'] ?? null;
@@ -30,7 +63,8 @@ final class PreparedMap
         return $expected !== null && hash_equals($expected, $fingerprint);
     }
 
-    private static function fingerprint(array $map): ?string
+    /** @param array<array-key, mixed> $map */
+    public static function fingerprint(array $map): ?string
     {
         $state = self::inspect($map);
         if (($state & self::REFERENCED) !== 0) { return null; }
@@ -44,6 +78,7 @@ final class PreparedMap
         return hash('xxh128', serialize([$normalized, $special]));
     }
 
+    /** @param array<array-key, mixed> $map */
     private static function inspect(array $map): int
     {
         $state = 0;
@@ -62,7 +97,13 @@ final class PreparedMap
         return $state;
     }
 
-    /** Return null when the subtree needs no normalization, preserving copy-on-write sharing. */
+    /**
+     * Return null when the subtree needs no normalization, preserving copy-on-write sharing.
+     * @param array<array-key, mixed> $map
+     * @param list<array-key> $path
+     * @param list<array{list<array-key>, string, string, 3?: int}> $special
+     * @return array<array-key, mixed>|null
+     */
     private static function normalize(array $map, array $path, array &$special): ?array
     {
         $changed = false;

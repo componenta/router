@@ -11,10 +11,11 @@ use IteratorAggregate;
 
 /**
  * Manages route groups.
+ * @implements IteratorAggregate<array-key, RouteGroup>
  */
 final class GroupCollector implements IteratorAggregate, Arrayable
 {
-    /** @var array<string, RouteGroup> */
+    /** @var array<array-key, RouteGroup> */
     private array $groups = [];
 
     /**
@@ -53,7 +54,7 @@ final class GroupCollector implements IteratorAggregate, Arrayable
     /**
      * Returns all registered groups.
      *
-     * @return array<string, RouteGroup>
+     * @return array<array-key, RouteGroup>
      */
     public function toArray(): array
     {
@@ -69,7 +70,7 @@ final class GroupCollector implements IteratorAggregate, Arrayable
     }
 
     /**
-     * @return Generator<string, RouteGroup>
+     * @return Generator<array-key, RouteGroup>
      */
     public function getIterator(): Generator
     {
