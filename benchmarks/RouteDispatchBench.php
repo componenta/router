@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Router\Benchmarks;
 
+use ArrayObject;
+use Closure;
 use Componenta\DI\CallableExecutorInterface;
 use Componenta\Http\Middleware\MiddlewareFactory;
 use Componenta\Http\Middleware\MiddlewareGroup;
@@ -24,6 +26,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use RuntimeException;
 
 #[BeforeMethods('setUp')]
 #[Iterations(5)]
@@ -45,43 +48,70 @@ final class RouteDispatchBench
 
         $middlewareFactory = new MiddlewareFactory($resolver);
         $this->middleware = new DispatchRouteMiddleware($middlewareFactory);
-        $this->terminal = new BenchmarkTerminalHandler();
         $this->requestWithoutMatch = new ServerRequest('GET', '/bench');
+        $trace = new ArrayObject();
+        $this->configureFixtures(
+            new BenchmarkTerminalHandler($trace),
+            static function (ServerRequestInterface $request, RequestHandlerInterface $handler) use ($trace): ResponseInterface {
+                $trace->append('route');
+
+                return BenchmarkRouteHandler::handle($request, $handler);
+            },
+            new MiddlewareGroup(new BenchmarkRouteMiddleware($trace, 'first'), new BenchmarkRouteMiddleware($trace, 'second')),
+        );
+        foreach ([
+            [$this->benchDispatchWithoutMatch(...), 404, ['terminal']],
+            [$this->benchDispatchRouteHandler(...), 200, ['route']],
+            [$this->benchDispatchRouteWithMiddlewareGroup(...), 200, ['first', 'second', 'route']],
+        ] as [$dispatch, $status, $expected]) {
+            $trace->exchangeArray([]);
+            if ($dispatch()->getStatusCode() !== $status || $trace->getArrayCopy() !== $expected) {
+                throw new RuntimeException('Unexpected dispatch result or middleware order.');
+            }
+        }
+
+        $this->configureFixtures(
+            new BenchmarkTerminalHandler(),
+            BenchmarkRouteHandler::handle(...),
+            new MiddlewareGroup(new BenchmarkRouteMiddleware(), new BenchmarkRouteMiddleware()),
+        );
+    }
+
+    private function configureFixtures(BenchmarkTerminalHandler $terminal, Closure $routeHandler, MiddlewareGroup $group): void
+    {
+        $this->terminal = $terminal;
         $this->requestWithHandler = $this->requestWithMatch(new RouteRecord(
             'bench.handler',
             '/bench',
-            BenchmarkRouteHandler::handle(...),
+            $routeHandler,
         ));
         $this->requestWithMiddlewareGroup = $this->requestWithMatch(new RouteRecord(
             'bench.group',
             '/bench',
-            BenchmarkRouteHandler::handle(...),
-            middlewares: new MiddlewareGroup(
-                new BenchmarkRouteMiddleware(),
-                new BenchmarkRouteMiddleware(),
-            ),
+            $routeHandler,
+            middlewares: $group,
         ));
     }
 
     #[Revs(10000)]
     #[Groups(['http', 'route-dispatch', 'miss'])]
-    public function benchDispatchWithoutMatch(): void
+    public function benchDispatchWithoutMatch(): ResponseInterface
     {
-        $this->middleware->process($this->requestWithoutMatch, $this->terminal);
+        return $this->middleware->process($this->requestWithoutMatch, $this->terminal);
     }
 
     #[Revs(5000)]
     #[Groups(['http', 'route-dispatch', 'handler'])]
-    public function benchDispatchRouteHandler(): void
+    public function benchDispatchRouteHandler(): ResponseInterface
     {
-        $this->middleware->process($this->requestWithHandler, $this->terminal);
+        return $this->middleware->process($this->requestWithHandler, $this->terminal);
     }
 
     #[Revs(5000)]
     #[Groups(['http', 'route-dispatch', 'middleware-group'])]
-    public function benchDispatchRouteWithMiddlewareGroup(): void
+    public function benchDispatchRouteWithMiddlewareGroup(): ResponseInterface
     {
-        $this->middleware->process($this->requestWithMiddlewareGroup, $this->terminal);
+        return $this->middleware->process($this->requestWithMiddlewareGroup, $this->terminal);
     }
 
     private function requestWithMatch(RouteRecord $route): ServerRequestInterface
@@ -103,16 +133,24 @@ final readonly class BenchmarkRouteHandler
 
 final readonly class BenchmarkRouteMiddleware implements MiddlewareInterface
 {
+    public function __construct(private ?ArrayObject $trace = null, private string $name = '') {}
+
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
+        $this->trace?->append($this->name);
+
         return $handler->handle($request);
     }
 }
 
 final readonly class BenchmarkTerminalHandler implements RequestHandlerInterface
 {
+    public function __construct(private ?ArrayObject $trace = null) {}
+
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
+        $this->trace?->append('terminal');
+
         return new Response(404);
     }
 }
@@ -130,6 +168,9 @@ final class BenchmarkCallableExecutor implements CallableExecutorInterface
 
     public function call(mixed $callable, array $params = []): mixed
     {
-        return $this->resolve($callable)(...$params);
+        return $this->resolve($callable)(
+            $params[ServerRequestInterface::class],
+            $params[RequestHandlerInterface::class],
+        );
     }
 }
