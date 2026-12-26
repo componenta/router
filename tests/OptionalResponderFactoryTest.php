@@ -6,15 +6,18 @@ use Componenta\Config\ConfigFactory;
 use Componenta\Config\ConfigKey as DependencyKey;
 use Componenta\Config\ContainerValue;
 use Componenta\Config\Environment;
+use Componenta\DI\CallableExecutorInterface;
 use Componenta\DI\ContainerFactory;
 use Componenta\DI\Exception\ResolutionException;
 use Componenta\Http\Middleware\MiddlewareFactory;
 use Componenta\Http\Responder;
 use Componenta\Http\Router\ConfigProvider;
+use Componenta\Http\Router\Factory\RouteHandlerResolverFactory;
 use Componenta\Http\Router\RouteHandler;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
+use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -74,6 +77,33 @@ it('does not initialize a responder for PSR handler results', function (string $
         ->and($middleware->process(new ServerRequest('GET', '/'), unusedRouteHandler()))->toBe($response)
         ->and($resolved)->toBe(0);
 })->with(['response', 'middleware', 'handler'])->with([false, true]);
+
+it('reports when an ordinary result requires a responder', function (): void {
+    $base = optionalResponderContainer();
+    $services = new class ($base->service(CallableExecutorInterface::class)) implements ContainerInterface {
+        public function __construct(private CallableExecutorInterface $executor) {}
+
+        public function has(string $id): bool
+        {
+            return $id === CallableExecutorInterface::class;
+        }
+
+        public function get(string $id): CallableExecutorInterface
+        {
+            return $this->has($id) ? $this->executor : throw new LogicException("Unexpected fixture service $id.");
+        }
+    };
+    $resolver = (new RouteHandlerResolverFactory())(new ContainerValue($services, $base->config));
+    $middleware = $resolver->resolve(new RouteHandler(static fn () => 'hello'));
+
+    expect($middleware)->toBeInstanceOf(MiddlewareInterface::class)
+        ->and(fn () => $middleware->process(new ServerRequest('GET', '/'), unusedRouteHandler()))
+        ->toThrow(
+            UnexpectedValueException::class,
+            'Route handler must return ' . ResponseInterface::class . ', ' . MiddlewareInterface::class
+                . ', or ' . RequestHandlerInterface::class . '. Got: string',
+        );
+});
 
 it('uses the explicitly registered responder for non-PSR values', function (mixed $value, string $body, bool $lazy): void {
     $responses = new class implements ResponseFactoryInterface {

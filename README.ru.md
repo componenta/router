@@ -1,6 +1,6 @@
 # Componenta Router
 
-Требуются PHP 8.5.13 или новее, Componenta Config 4.1, DI 6, HTTP Responder 2 и Middleware Factory 3.
+Требуются PHP `^8.5.13`, Componenta Config `^4.1`, DI `^6.1`, HTTP Responder `^3.1` и Middleware Factory `^3.1`.
 
 Фабрики DI и методы `createFromContainer()` обоих middleware принимают `Componenta\Config\ContainerValue`. Передавайте результат `ContainerFactory::create()` напрямую. Сервис `Responder` по-прежнему загружается по требованию.
 

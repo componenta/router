@@ -1,6 +1,6 @@
 # Componenta Router
 
-Requires PHP 8.5.13 or newer, Componenta Config 4.1, DI 6, HTTP Responder 2 and Middleware Factory 3.
+Requires PHP `^8.5.13`, Componenta Config `^4.1`, DI `^6.1`, HTTP Responder `^3.1` and Middleware Factory `^3.1`.
 
 DI factories and both middleware `createFromContainer()` methods accept `Componenta\Config\ContainerValue`. Pass the object returned by `ContainerFactory::create()` directly. The responder is still resolved lazily.
 
