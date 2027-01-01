@@ -2,12 +2,20 @@
 
 declare(strict_types=1);
 
+use Componenta\Config\ConfigFactory;
+use Componenta\Config\Environment;
+use Componenta\DI\Attribute\CurrentRequest;
 use Componenta\DI\CallableExecutorInterface;
+use Componenta\DI\ContainerFactory;
+use Componenta\DI\Exception\ResolutionException;
 use Componenta\Http\Router\Resolver\RouteHandlerMiddleware;
+use Componenta\Http\Router\Resolver\RouteHandlerResolver;
+use Componenta\Http\Router\RouteHandler;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 final class RouteHandlerMiddlewareCountingExecutor implements CallableExecutorInterface
@@ -53,7 +61,83 @@ function routeHandlerMiddlewareTerminal(): RequestHandlerInterface
     };
 }
 
+function routeHandlerMiddlewareExecutor(): CallableExecutorInterface
+{
+    $config = (new ConfigFactory())->create(new Environment([]));
+    $container = (new ContainerFactory())->create($config->config, $config->dependencies);
+
+    return $container->service(CallableExecutorInterface::class);
+}
+
 describe('RouteHandlerMiddleware', function () {
+    it('passes PSR-15 arguments by position through DI regardless of parameter names', function (): void {
+        $resolver = new RouteHandlerResolver(routeHandlerMiddlewareExecutor());
+        $endpoint = new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $incoming): ResponseInterface
+            {
+                return $incoming->getAttribute('response');
+            }
+        };
+        $middleware = new class implements MiddlewareInterface {
+            public function process(ServerRequestInterface $incoming, RequestHandlerInterface $delegate): ResponseInterface
+            {
+                return $delegate->handle($incoming);
+            }
+        };
+        $response = new Response(202);
+        $request = (new ServerRequest('GET', '/'))->withAttribute('response', $response);
+
+        $handlerRoute = $resolver->resolve(new RouteHandler($endpoint));
+        $middlewareRoute = $resolver->resolve(new RouteHandler($middleware));
+
+        expect($handlerRoute->process($request, routeHandlerMiddlewareTerminal()))->toBe($response)
+            ->and($middlewareRoute->process($request, $endpoint))->toBe($response);
+    });
+
+    it('preserves the HTTP context and only adds positions for the selected PSR-15 method', function (): void {
+        $target = new class implements MiddlewareInterface, RequestHandlerInterface {
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                return $handler->handle($request);
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface { return new Response(); }
+
+            public function show(): ResponseInterface { return new Response(); }
+        };
+        $executor = new RouteHandlerMiddlewareCountingExecutor(new Response());
+        $request = new ServerRequest('GET', '/');
+        $next = routeHandlerMiddlewareTerminal();
+        $context = [ServerRequestInterface::class => $request, RequestHandlerInterface::class => $next];
+
+        foreach (['PrOcEsS' => [$request, $next], 'HaNdLe' => [$request], 'show' => []] as $method => $positions) {
+            (new RouteHandlerMiddleware([$target, $method], $executor))->process($request, $next);
+            expect($executor->params)->toBe($positions + $context);
+        }
+        expect($executor->calls)->toBe(3);
+    });
+
+    it('keeps ordinary controller methods named handle and process under the usual DI rules', function (): void {
+        $executor = routeHandlerMiddlewareExecutor();
+        $controller = new class {
+            public function handle(
+                RequestHandlerInterface $delegate,
+                #[CurrentRequest] ServerRequestInterface $incoming,
+            ): ResponseInterface {
+                return $delegate->handle($incoming);
+            }
+
+            public function process(ServerRequestInterface $incoming): ResponseInterface { return new Response(); }
+        };
+        $request = new ServerRequest('GET', '/');
+        $next = routeHandlerMiddlewareTerminal();
+        $withAttribute = new RouteHandlerMiddleware([$controller, 'handle'], $executor);
+        $withoutAttribute = new RouteHandlerMiddleware([$controller, 'process'], $executor);
+
+        expect($withAttribute->process($request, $next)->getStatusCode())->toBe(404)
+            ->and(fn () => $withoutAttribute->process($request, $next))->toThrow(ResolutionException::class);
+    });
+
     it('delegates route handler invocation to the executor', function () {
         $executor = new RouteHandlerMiddlewareCountingExecutor();
         $middleware = new RouteHandlerMiddleware(

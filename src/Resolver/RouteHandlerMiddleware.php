@@ -41,10 +41,10 @@ final readonly class RouteHandlerMiddleware implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $result = $this->executor->call($this->handler, [
-            ServerRequestInterface::class => $request,
-            RequestHandlerInterface::class => $handler,
-        ]);
+        $result = $this->executor->call(
+            $this->handler,
+            CallableResolver::arguments($this->handler, $request, $handler),
+        );
 
         return $this->resolveResult($result, $request, $handler);
     }
